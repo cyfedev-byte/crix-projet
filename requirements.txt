@@ -1,0 +1,24 @@
+requests
+numpy
+sounddevice
+faster-whisper
+pyttsx3
+pypdf
+
+# Fenêtre indépendante de Crix (sans navigateur), recommandé : utilise Edge WebView2 (déjà présent sur Windows 10/11).
+# Sans ce paquet, Crix continue de s'ouvrir dans le navigateur, comme avant.
+pywebview
+
+# Création d'images (optionnel, voir images.py) :
+# torch
+# diffusers
+# transformers
+# accelerate
+# pillow
+
+# Rapports Excel (optionnel) :
+# openpyxl
+# Captures d'écran (optionnel) : pillow
+
+# Chiffrement de fichiers (optionnel, voir securite.py « chiffre/déchiffre ce fichier ») :
+# cryptography

@@ -1,0 +1,289 @@
+CRIX - version 12
+=================
+
+CORRECTIONS DE LA 13.1 (d'après ton historique du 30/10)
+  - « actu » / « les actus » = actualités (avant, le modèle répondait « je n'ai pas accès au temps réel »).
+  - « passe en vocal » active la voix, « passe en mode texte » la coupe (via le code, plus de « je ne peux pas communiquer vocalement »).
+  - Alias : « sache que chat = chatgpt » puis « ouvre chat » ; « mes alias », « oublie l'alias chat ». « chat gpt », « camera » sont déjà connus.
+  - « ouvre camera / caméra » ouvre l'application Appareil photo de Windows.
+  - « crée-moi un prompt … » écrit vraiment le prompt (avant : faux refus « je ne peux pas générer d'images »).
+  - Formulaire « identique à l'image » : Crix décrit l'image (modèle de vision : textes, couleurs en hexadécimal, disposition) puis écrit le HTML/CSS/JS
+    d'après cette description. Il ne recopie plus l'image. Marche avec l'image jointe dans le même message ou le message d'avant.
+    (Un modèle de 4 milliards de paramètres reste approximatif sur les couleurs : donne-lui les codes si tu les connais.)
+  - « livre-moi un fichier.zip » / « donne-moi un zip » crée le zip du projet.
+  - Micro : les phrases fantômes (« Merci d'avoir regardé cette vidéo », « c'est bon, c'est bon, c'est bon… ») sont ignorées.
+
+NOUVEAUTÉS DE LA VERSION 13
+===========================
+Fichiers ajoutés : organisation.py, operations.py, atelier.py, fautes.py  (+ test_v13.py). Tout reste local, rien n'est envoyé sur internet.
+
+ORGANISATION (organisation.json dans ton dossier Crix)
+  « ajoute une tâche : finir le TP »  « mes tâches »  « termine la tâche 2 »  « supprime la tâche 3 »
+  « rappelle-moi d'appeler Paul demain à 8h » / « dans 20 minutes rappelle-moi de… »  « mes rappels »
+      -> le rappel apparaît à l'heure dite (Crix doit être lancé) ; un rappel manqué est signalé au retour.
+  « ajoute à mon agenda : réunion vendredi à 14h30 »  « qu'est-ce que j'ai demain ? »  (prévenu 15 min avant)
+  « note : idée de site »  « mes notes »  « cherche dans mes notes site »
+  « j'ai dépensé 5000 F en transport »  « j'ai gagné 20000 F »  « bilan du budget »  « fais un rapport du budget » (tableau de bord HTML)
+  « ajoute le football à ma veille »  « fais ma veille »  (titres du moment pour tes sujets, Cameroun et Afrique d'abord)
+  Au réveil, Crix annonce l'agenda du jour et les tâches en attente.
+
+OPÉRATIONS SUR LE PC
+  « mode travail » / « mode étude » / « mode soirée » / « mode détente » : une série d'ordres, UNE seule confirmation.
+      Pour les personnaliser : « crée une routine travail : ouvre chrome, ouvre l'explorateur » (ta routine passe avant). « mes modes » les liste.
+  « fais une sauvegarde » (zip vérifié dans Crix/sauvegardes)  « mes sauvegardes »  « restaure la dernière sauvegarde » (dans un NOUVEAU dossier)
+      Option : "dossier_sauvegarde": "E:\\Sauvegardes" dans reglages.json pour copier aussi sur une clé USB.
+  Alertes automatiques : batterie ≤ 20 % sur batterie, disque presque plein (une alerte par heure au maximum). « vérifie le système ».
+      Désactivables : "alertes_systeme": false dans reglages.json.
+  Texte copié (Ctrl+C) : « résume ce que j'ai copié », « traduis le texte copié en anglais », « corrige… », « explique… », « que contient le presse-papiers ».
+  « cherche les doublons » / « nettoie les doublons » (déplacés dans Crix/corbeille, jamais supprimés) / « restaure la corbeille »  « mes plus gros fichiers »
+  « recrée ce fichier à l'identique en .zip » (sur un fichier joint) : copie exacte, l'original n'est pas touché.
+  « annule le rangement » ne demande plus de confirmation (il ne fait que remettre les fichiers en place).
+
+CRÉATIVITÉ ET APPRENTISSAGE
+  « explique le fichier script.py »  « trouve les erreurs dans script.py » (les erreurs de syntaxe Python/JSON sont trouvées par Python lui-même)
+  « fais un quiz sur la photosynthèse » (ou « sur ce document » après avoir joint un cours)  puis « les réponses du quiz »
+  « donne-moi des idées de nom pour… »  « un slogan pour… »  « plan d'exposé sur… »  « script de vidéo sur… »  « légende pour… »  « idées de… »
+  « compare Python et JavaScript » (extraits du web si internet, sinon connaissances du modèle avec avertissement)
+  « passe en mode étudiant / développeur / créateur / professionnel / normal » : change le style des réponses.
+
+INSPIRÉ DE CLAUDE CODE
+  Mode plan : « plan : crée un projet blog puis crée une page web puis range mes fichiers » -> Crix montre les étapes SANS rien exécuter
+      (les étapes sensibles sont marquées) ; « exécute le plan » le lance avec ta confirmation ; « annule le plan » l'oublie.
+  Consignes de projet (comme CLAUDE.md) : « consigne du projet : toujours des commentaires en français » écrit CRIX.md dans le projet ouvert ;
+      Crix relit ces consignes à chaque réponse tant que le projet est ouvert. « montre les consignes du projet ».
+
+CORRECTIONS
+  - Fautes de frappe : « cerche », « recheche »… sont corrigés quand la phrase n'était pas comprise ; « sakamoto days cherche sur le web avec des images »
+    cherche bien « sakamoto days ».
+  - Actualités du Cameroun : presse locale d'abord, puis requête « Cameroun / Yaoundé / Douala », et chaque titre est FILTRÉ : un titre de Paris ne
+    peut plus apparaître sous « Cameroun » (ni sous « Afrique »). S'il n'y a rien, Crix le dit au lieu de remplir avec autre chose.
+  - Erreur pip « WinError 32 / timed out » : pip install --default-timeout=200 --retries 10 --user -r requirements.txt  (le module « av » est gros).
+
+NOUVEAUTÉS DE LA VERSION 12
+===========================
+
+MÉMOIRE QUI TIENT (et historique réinitialisable)
+  « retiens que j'habite à Douala » · « que sais-tu de moi ? » · « oublie que j'habite à Douala »
+  Crix retient aussi seul « j'habite… », « j'aime… », « je travaille… » (jamais la santé, la religion, l'argent, les secrets).
+  Tout est renvoyé au modèle à chaque question, et la fin de la conversation est rechargée à chaque lancement.
+  « efface l'historique » : vide historique.txt et la conversation (tes souvenirs restent), avec accord.
+  « réinitialise toute la mémoire » : historique + prénom + souvenirs (définitif, avec accord).
+
+ACTUALITÉS : CAMEROUN, AFRIQUE, PUIS MONDE
+  « donne-moi les actualités » · « actualités du Cameroun » · « actualités de l'Afrique » · « actualités du monde » · « actualités sur le football »
+  Le réveil suit le même ordre. Autre pays : "region_actus": "SN" (Sénégal), "CI", "GA", "MA"… dans reglages.json.
+  « connecte-toi à internet » : Crix essaie un Wi-Fi connu (avec ton accord), il ne répond plus « je ne peux pas ».
+
+RECHERCHES PRÉCISES, SANS LIENS PARTOUT
+  « fais une recherche précise sur Douala » → une fiche : titre, image à l'affiche, réponse directe, points clés, noms des sources.
+  Les liens sont dans la fenêtre « Sources » (pastilles cliquables), jamais dans le texte. Scores, prix, météo : titres de presse récents.
+  Crix retire les mots qui gênent (« fais-moi des recherches sur… ») et garde le sujet précédent (« et les personnages ? »).
+  Les réponses du modèle sont nettoyées : plus de « Bonjour… Je suis Crix » répété, de gras Markdown ni de liens.
+
+CORRECTIONS DE LA 12.1
+  - Actualités du Cameroun : recherche « Cameroun / Yaoundé / Douala » (l'édition nationale renvoyait des titres français).
+  - Questions sur une œuvre, une personne ou un lieu (« qui est… », « cite-moi les personnages de l'œuvre… ») : Crix cherche sur internet
+    au lieu de laisser le modèle inventer, et reprend le sujet précédent. « Les images de l'œuvre » marche sans verbe.
+  - « je ne vois pas les images » rouvre la fenêtre. « stop » / « arrête-toi » arrête les tâches. Faux « je recherche… » du modèle : remplacé par la vérité.
+
+TÂCHES SUR LE PC (Phase 2)
+  Sites : « ouvre YouTube », « cherche des clips de X sur YouTube », « ouvre le site exemple.com »
+  Applications : « ouvre Discord » (toute application du menu Démarrer), « quelles applications sont installées ? », « ferme la calculatrice »
+  Écrans : « ouvre Discord sur l'écran de gauche », « mets Chrome sur l'écran 2 »
+  Fichiers : « cherche le fichier cv sur mon pc », « ouvre le premier », « copie / déplace le fichier cv dans mes documents »,
+            « range mes téléchargements » (sous-dossiers « Rangé par Crix »), « annule le déplacement »
+  Dossiers : « liste mon dossier téléchargements », « ouvre mon dossier documents »
+  Système : « monte / baisse le volume », « coupe le son », « prends une capture d'écran », « état du pc »,
+            « verrouille le PC », « éteins le PC » (60 s, « annule l'extinction »)
+  Scripts : « exécute le script x.py » (seulement tes scripts de l'espace de travail ; avertissement s'il supprime, lance des programmes…)
+  Sécurité : seuls tes dossiers personnels sont touchés, rien n'est supprimé ni écrasé, tout passe par ton accord, aucun shell.
+
+PLUSIEURS ORDRES EN MÊME TEMPS
+  « cherche X et ouvre YouTube », « donne les actus puis range mes téléchargements » : un seul accord, les recherches/actualités
+  partent en parallèle, chaque création a sa fenêtre. « annule la tâche » arrête les créations en cours.
+  « crée le site en html, css et js » reste UNE demande. Un document joint (cahier des charges) est lu : le site le respecte.
+
+RAPPORTS DE DONNÉES
+  Joins un .csv ou .xlsx et dis « fais un rapport » (ou « fais un rapport de ventes.csv ») : tableau de bord avec chiffres clés,
+  graphique et tableau, calculé sur ton PC. Pour Excel : pip install openpyxl
+
+DES EXERCICES, EN MIEUX
+  « calcule 12*(3+4) » (calculatrice sûre) · « il fait 10 degrés » (conseil) · batterie avec conseil (critique < 20 %, correcte 20–70 %, bonne au-delà)
+  « définis un code d'accès » / « verrouille Crix » (code chiffré, jamais écrit ni dans l'historique) · « montre ma configuration »,
+  « désactive le réveil vocal » · « statistiques » · « au revoir »
+  Test : python test_v12.py
+
+
+LANCER
+  Double-clique sur lancer_crix.bat (interface) ou lancer_console.bat (texte seul).
+  Modèles : ollama pull llama3.2   et   ollama pull gemma3:4b (images).
+  Crix choisit seul le modèle : llama3.2 pour discuter, gemma3:4b pour les images.
+  Pour forcer un modèle de discussion, dans  C:\Users\<toi>\Crix\reglages.json :  "modele_texte": "llama3.2"
+
+AFFICHAGE
+  - Réponse courte : le texte s'écrit sous l'orbe, ligne par ligne (pas de fenêtre).
+  - Fenêtres : seulement pour les textes longs, résumés, documentation, analyses et créations (pages, sites, Word, PDF...).
+  - « ferme la dernière fenêtre », « ferme les fenêtres récentes », « ferme toutes les fenêtres », « range les fenêtres »
+    (ou les boutons Tout fermer / Ranger en haut).
+
+RÉVEIL ET DÉMARRAGE AUTOMATIQUE
+  - À chaque lancement, Crix te salue, donne l'heure, la batterie, le Wi-Fi, internet et l'état du cerveau (Ollama).
+  - Si le Wi-Fi est coupé, il essaie de se reconnecter à un réseau DÉJÀ connu de Windows (jamais à un nouveau réseau).
+  - Pour qu'il se réveille à l'ouverture de ta session Windows : dis « lance-toi au démarrage du PC »
+    (« retire-toi du démarrage » pour l'enlever). Aucun droit administrateur requis.
+  - Réglages (reglages.json) : "reveil": true/false, "reveil_wifi": true/false, "reveil_voix": true/false.
+
+  - Au réveil, si internet est là, Crix affiche aussi quelques titres d'actualité ("reveil_actus": false pour couper).
+  - Surveillance : si internet REVIENT pendant que Crix tourne, il le signale et s'actualise ("surveillance_wifi": false pour couper).
+
+WI-FI
+  « quel est mon wifi » · « quels réseaux sont connus » · « actualise les réseaux wifi » ·
+  « connecte-toi au wifi MaBox » · « déconnecte puis reconnecte le wifi » · « connecte-toi au wifi » (réseau connu visible).
+  Crix ne manipule jamais de mot de passe : seuls les réseaux déjà enregistrés dans Windows sont utilisables.
+
+INTERNET (Phase 3, optionnel)
+  « cherche sur internet le prix du bitcoin » · « donne-moi les actualités » · « actualités sur le football » · « es-tu connecté à internet ? »
+  Images et exemples : « montre-moi des images de volcans », et chaque recherche affiche aussi des images liées dans une fenêtre
+  galerie (Wikipédia et Wikimedia Commons, avec la source ; clique une image pour ouvrir sa page). Crix télécharge lui-même les
+  miniatures dans _web/ (cache limité à 80 fichiers) : ton navigateur ne contacte aucun site tiers.
+  Moteurs : Wikipédia d'abord (fiable pour œuvres, personnes, lieux), puis DuckDuckGo, puis Bing en secours. Les résultats adultes ou
+  sans rapport avec la demande sont écartés. Astuce : mets le titre exact entre guillemets.
+  Questions d'actualité (« qui a gagné le match hier ? », « le prix de ... ») : Crix cherche tout seul sur internet.
+  « les images de l'anime en question » reprend le dernier sujet cherché.
+  Sans internet : message clair, Crix reste utilisable. Il résume UNIQUEMENT les extraits trouvés et donne les sources.
+  Seuls DuckDuckGo, Bing, Google Actualités, Wikipédia et Wikimedia sont contactés (liste blanche). "web": false dans reglages.json coupe tout.
+
+CRÉER DES FICHIERS (toujours avec ton accord, jamais sans demande, jamais d'écrasement)
+  texte, page web moderne, site complet (index.html + style.css + script.js dans un dossier), Word (.docx), PDF,
+  scripts (.py .js .sql .bat .ps1 : écrits, jamais lancés), CSV, JSON, XML, YAML, Markdown ; « crée un zip du projet ».
+
+CRÉER DES IMAGES (local, sur le processeur)
+  « crée une image d'un chat astronaute » · « dessine un dragon sur une montagne » · « fais-moi un logo pour ma boutique »
+  Installation, UNE seule fois, avec internet (dans le terminal où tourne le venv) :
+      pip install torch diffusers transformers accelerate pillow
+  Au premier dessin, le modèle SDXS (~2 Go) se télécharge tout seul puis reste sur le PC. Ensuite : 10 à 60 s par image 512x512.
+  Crix traduit ta demande en description anglaise avec son modèle de texte, puis dessine ; l'image PNG est rangée dans l'espace
+  de travail (ou le projet ouvert) et s'affiche dans sa fenêtre. Refus : contenus sexuels. Pas de vidéo ni de musique.
+  Réglages : "image_etapes": 1 (rapide) à 4 (plus soigné, plus lent).
+
+PLUSIEURS ORDRES DANS UNE PHRASE
+  « ouvre la calculatrice et le bloc-notes » · « ouvre la calculatrice, crée une page web puis range mes fichiers »
+  Crix découpe la phrase, te montre la liste et demande UN seul accord pour tout. Impossible à enchaîner (à dire seul) :
+  routines, démarrage automatique, annulation de rangement.
+  Pendant qu'il écrit ou dessine, les commandes rapides (heure, Wi-Fi, applications, fenêtres, batterie...) répondent aussitôt.
+
+PLUSIEURS TÂCHES À LA FOIS
+  - Les créations (page, site, Word, PDF, script...) partent en arrière-plan : une fenêtre d'écriture par tâche,
+    et la liste des tâches s'affiche en bas à gauche (en attente / en cours / ✓).
+  - Les commandes rapides (heure, Wi-Fi, ouvrir une appli, fenêtres, rangement...) répondent immédiatement, même pendant une tâche.
+  - Le PC n'a pas de carte graphique : le modèle ne fait qu'UN calcul à la fois. Les créations suivantes (et les questions
+    de discussion) attendent leur tour. C'est voulu : à deux en même temps, tout irait deux fois moins vite.
+
+IMPORTER PLUSIEURS FICHIERS ET DES ZIP
+  - Jusqu'à 12 pièces jointes par message : images, textes, PDF, Word, et .zip.
+  - Un zip est décompressé dans _recus/<nom>_contenu/ (max 300 fichiers, 150 Mo). Ignorés par sécurité : chemins avec « .. »,
+    fichiers cachés, programmes (.exe...), fichiers protégés par mot de passe. Crix lit la liste et le début de quelques fichiers.
+
+RECOPIER UN FICHIER JOINT
+  Joins une page puis dis « recrée cette page à l'identique » : Crix en fait une copie exacte (jamais réécrite par le modèle).
+
+AUTOMATISER
+  « crée une routine matin : ouvre la calculatrice, range mes fichiers » (ajoute « chaque jour à 8h30 » pour la proposer à heure fixe)
+  « lance la routine matin » · « liste mes routines » · « supprime la routine matin »
+  Une routine demande UNE confirmation listant toutes les étapes. Elle ne peut contenir que des commandes sûres.
+
+APPLICATIONS
+  Liste limitée (calculatrice, bloc-notes, Word, Excel, Chrome, explorateur...). Pour en ajouter, crée
+  C:\Users\<toi>\Crix\applications_perso.json :  {"mon appli": "chemin\\vers\\appli.exe"}
+
+VOIX
+  La voix lit chaque mot dès qu'il apparaît, sans lire ni marquer de pause pour la ponctuation (points, virgules, etc.).
+  Le texte sous l'orbe s'écrit sans animation ni curseur clignotant ; une ligne écrite ne bouge plus.
+  Whisper « small » (téléchargé une fois). S'il manque, Crix utilise « base » (message normal). Pour installer « small », avec internet, une seule fois :
+  python -c "from faster_whisper import WhisperModel; WhisperModel('small')"
+
+TESTS (sans Ollama ni micro)
+  python test_commandes.py   python test_serveur.py   python test_phrases.py   python test_v12.py   python test_v13.py   python test_v131.py   python test_v14.py   python test_v14b.py
+
+
+==================== VERSION 14 : CRIX CONSTRUIT DES SITES WEB COMPLETS ====================
+
+Méthode « Claude Code » : comprendre -> PLAN (tu valides) -> construire -> VÉRIFIER -> livrer (zip) -> MODIFIER pas à pas.
+Le site est écrit par du CODE à partir de gabarits (fabrique.py + gabarits.py) : le petit modèle d'IA ne peut pas casser le site.
+
+1) Créer : « crée un site complet pour un restaurant nommé Chez Mama avec base de données »
+   Domaines reconnus : boutique, restaurant, école, santé/clinique, blog, portfolio, immobilier, événements, association (sinon : site générique).
+   Résultat dans l'espace de travail : dossier site-xxx (PHP 7.4+, MySQL pour l'hébergement + SQLite pour tester ici), pages publiques, inscription,
+   connexion, espace membre, administration (ajout / modification / suppression), formulaire de contact avec messages, README.md, zip « -hebergement.zip ».
+   Sécurité intégrée : requêtes préparées PDO, jetons CSRF, mots de passe hachés, sessions durcies, anti-force-brute, sorties échappées,
+   aucun mot de passe écrit dans le code (identifiants dans includes/config.local.php, que tu crées toi-même).
+   Le premier compte créé sur le site devient administrateur.
+2) Vérification automatique (si PHP est installé, ex. XAMPP) : syntaxe PHP, JavaScript, schéma SQL, TEST RÉEL des pages et de la protection de l'admin.
+   Sans PHP, Crix le dit et vérifie ce qu'il peut.
+3) « lance le site » (serveur local 127.0.0.1 uniquement, jamais exposé) / « arrête le site » / « vérifie le site » / « zippe le site ».
+4) Modifier : « ajoute une table clients avec nom, email, ville » / « ajoute une page tarifs » / « change la couleur en vert ».
+   Les fichiers que TU as modifiés à la main ne sont JAMAIS écrasés (suivi par empreintes dans .crix_manifest.json).
+5) Publier : suis README.md (base MySQL dans cPanel, import de database/schema.sql, config.local.php, envoi dans public_html, HTTPS).
+   Un site « simple » (HTML/CSS/JS, sans base) reste possible : « crée un petit site en html, css et js pour … ».
+
+VOIX WINDOWS : Crix parle maintenant même si le micro ou la reconnaissance vocale ne sont pas installés (voix de Windows via pyttsx3, sinon via PowerShell,
+sans rien installer). Dis « parle-moi » pour l'activer. Si l'écoute au micro manque, un message l'explique.
+CODE : « donne-moi le code PHP pour une connexion PDO » -> le code s'affiche dans la conversation (rien n'est créé sur le disque).
+RÉSEAU : « diagnostic de ma connexion » -> Wi-Fi, accès internet (temps de réponse), DNS, et un verdict honnête (ex. « connecté au Wi-Fi mais sans internet »).
+FICHIERS : en plus de l'existant : php, ts, tsx, jsx, vue, java, c, cpp, cs, go, rs, rb, kt, swift, dart, sh, svg, ini, toml, tex, ics, vcf.
+DIVERS : « ... » seul n'est plus envoyé au modèle ; « es-tu en mesure de… ? » est une question de capacité.
+LIMITES HONNÊTES : le modèle gemma3:4b est petit : le code des sites vient de gabarits fiables, pas de l'IA ; pour un site très spécifique,
+ajoute des tables/pages puis modifie les fichiers à la main (Crix ne les écrasera pas). Les fonctions Windows (voix, Wi-Fi) n'ont pas pu être testées
+dans l'environnement de création : si quelque chose cloche, envoie l'historique.
+
+
+==================== VERSION 14.1 : MODÈLE SPÉCIALISÉ « CODE » ====================
+Installe une fois (environ 2 Go, avec internet) :   ollama pull qwen2.5-coder:3b
+Crix l'utilise AUTOMATIQUEMENT (rien à régler) pour écrire le code : fichiers php/js/py/css/html..., pages web, sites simples, et « donne-moi le code ... ».
+La conversation, les résumés, les documents et les images restent avec gemma3:4b (meilleur français).
+S'il n'est pas installé, Crix garde gemma3:4b : rien ne casse. Il détecte l'installation tout seul (pas besoin de relancer Crix, au plus 30 secondes).
+Réglage (reglages.json) : "modele_code": "auto" (défaut) | "qwen2.5-coder:7b" (meilleur mais plus lent) | "aucun" (désactive).
+Les deux modèles ne calculent jamais en même temps (PC sans carte graphique) : un à la fois, les demandes font la queue.
+
+==================== VERSION 14.2 : CRIX A SA PROPRE FENÊTRE (SANS NAVIGATEUR) ====================
+Avant, Crix s'ouvrait dans un onglet de Chrome/Edge/Firefox. Maintenant, installe une fois (avec internet) :
+   pip install pywebview
+Puis relance Crix normalement (lancer_crix.bat ou python serveur.py) : il ouvre sa PROPRE fenêtre, avec son nom
+"Crix" dans la barre des tâches — plus de barre d'adresse ni d'autres onglets. Ferme cette fenêtre pour arrêter Crix.
+Technique : pywebview affiche la page avec le moteur déjà présent dans Windows 10/11 (Edge WebView2) : rien de lourd
+à télécharger (pas d'Electron, pas de Chrome caché). Le serveur de Crix tourne pareil qu'avant, juste en arrière-plan.
+Si pywebview n'est pas installé, Crix continue de s'ouvrir dans le navigateur comme avant : rien ne casse.
+
+==================== VERSION 14.3 : SPÉCIALITÉ CYBERSÉCURITÉ + VOIX ET COMPRÉHENSION CORRIGÉES ====================
+
+CYBERSÉCURITÉ (nouveau fichier securite.py) — uniquement DÉFENSIF et PÉDAGOGIQUE, jamais offensif :
+  « vérifie la force de mon mot de passe : ... » -> note sur 5 et conseils (Crix prévient que ça reste dans l'historique local de cette conversation,
+      sur ce PC uniquement : change ensuite un vrai mot de passe que tu testes, par prudence).
+  « génère-moi un mot de passe de 20 caractères » -> mot de passe aléatoire sûr (module `secrets` de Python, rien d'inventé par l'IA).
+  « vérifie l'intégrité du fichier xxx » -> empreinte SHA-256 (à comparer à celle annoncée par la source officielle).
+  « chiffre le fichier xxx avec la phrase ... » / « déchiffre ... » -> protège un fichier personnel (AES, via le module `cryptography`,
+      pip install cryptography si absent) ; AVERTISSEMENT donné à chaque fois : la phrase oubliée = fichier perdu pour toujours.
+  « est-ce que ce lien est fiable : http://... » -> analyse la FORME de l'adresse (HTTPS, imitation de marque, domaine bizarre...)
+      SANS JAMAIS LA VISITER (donc jamais de risque à demander l'avis de Crix sur un lien douteux).
+  « vérifie les en-têtes de sécurité de monsite.com » -> contrôle HSTS/CSP/X-Frame-Options... comme le ferait un navigateur, en lecture
+      seule, et seulement après ton accord explicite (Crix ne contacte jamais un site sans te le dire).
+  « diagnostic de sécurité de mon pc » -> pare-feu Windows et Windows Defender actifs ou non (PowerShell en lecture seule).
+  Volontairement ABSENT, et ça ne changera pas : scan de ports/réseau, craquage de mot de passe Wi-Fi ou autre, création de virus/malware,
+  tout outil d'intrusion. Ce n'est pas un oubli : Crix reste un outil pour PROTÉGER tes affaires, jamais pour attaquer celles des autres.
+  Pour apprendre le piratage « éthique » légalement : TryHackMe, Hack The Box, CTF, CompTIA Security+/OSCP.
+
+VOIX : CORRECTION DU MODE VOCAL
+  Avant, une phrase mal comprise par le micro pouvait quand même être exécutée par erreur. Maintenant, Crix mesure sa propre confiance
+  dans ce qu'il a compris (Whisper) et, si elle est trop basse, il dit « Je n'ai pas bien compris, peux-tu répéter plus près du micro ? »
+  au lieu d'agir sur une phrase probablement fausse.
+  « pourquoi tu ne réponds pas avec ta voix ? » / « le mode vocal est-il actif ? » -> Crix répond maintenant HONNÊTEMENT, avec le VRAI état
+  (plus d'invention par le modèle d'IA : avant, il pouvait prétendre à tort être incapable de parler, ou l'inverse).
+
+COMPRÉHENSION DES PHRASES : BUG CORRIGÉ (création de faux sites sur une simple question)
+  Une question comme « quelles sont tes capacités pour créer un site web ? comment tu fais et donne 20 exemples... » pouvait, à cause d'une
+  faute de frappe ou d'une tournure inhabituelle, être mal découpée en PLUSIEURS ordres et finir par créer deux faux dossiers de site.
+  C'est corrigé à la racine : une question sur les capacités de Crix est désormais toujours reconnue comme une question (donc jamais
+  découpée), et un filet de sécurité supplémentaire empêche la création de fichier quand la phrase est clairement une question
+  (« comment tu fais », « pourquoi tu... », « quelles sont... »).
+
+Tests : python test_securite.py (et l'ensemble des tests existants, tous toujours au vert).

@@ -1,0 +1,1263 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>CRIX</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="crix-token" content="__CRIX_TOKEN__">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23120B24'/%3E%3Cpolygon points='32,8 52,32 32,56 12,32' fill='none' stroke='%2322D3EE' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%2322D3EE'/%3E%3Ccircle cx='32' cy='32' r='3.5' fill='%230B0B14'/%3E%3C/svg%3E">
+<style>
+  /* Thème « Shadow » : violet profond et cyan, repris du noyau géométrique de Crix.
+     Aucune ressource externe : l'interface fonctionne sans internet. */
+  :root {
+    --bg: #07060f; --panel: rgba(14,9,30,.86); --line: rgba(139,92,246,.30);
+    --cyan: #22d3ee; --cyan-soft: #67e8f9; --violet: #8b5cf6; --violet-deep: #4c1d95; --blue: #3b82f6;
+    --amber: #ffb347; --text: #e8e4ff; --dim: #9990c4; --ok: #43ffa4; --err: #ff5470;
+    --font-hud: "Rajdhani", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "Share Tech Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(1000px 640px at 42% 40%, rgba(76,29,149,.38) 0%, transparent 62%),
+      var(--bg);
+    color: var(--text); font-family: var(--font-hud); font-size: 16px;
+    height: 100vh; overflow: hidden; display: flex;
+  }
+  /* grille + lignes de balayage */
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .5;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(139,92,246,.035) 0 1px, transparent 1px 3px),
+      linear-gradient(rgba(139,92,246,.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(139,92,246,.05) 1px, transparent 1px);
+    background-size: 100% 3px, 52px 52px, 52px 52px;
+  }
+  body::after { content: ""; position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 220px rgba(0,0,0,.85); }
+  body.depot::after { box-shadow: inset 0 0 0 3px var(--cyan), inset 0 0 120px rgba(34,211,238,.35); }
+
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  button { font: inherit; color: inherit; }
+
+  /* ---------- habillage HUD ---------- */
+  .corner { position: fixed; width: 46px; height: 46px; pointer-events: none; z-index: 5; }
+  .corner::before { content: ""; position: absolute; inset: 0; border: 2px solid var(--cyan); opacity: .55; }
+  .corner.tl { top: 14px; left: 14px; } .corner.tl::before { border-right: 0; border-bottom: 0; }
+  .corner.tr { top: 14px; right: 424px; } .corner.tr::before { border-left: 0; border-bottom: 0; }
+  .corner.bl { bottom: 14px; left: 14px; } .corner.bl::before { border-right: 0; border-top: 0; }
+  .corner.br { bottom: 14px; right: 424px; } .corner.br::before { border-left: 0; border-top: 0; }
+
+  #topbar {
+    position: fixed; top: 20px; left: 80px; right: 480px; z-index: 5;
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    font-family: var(--font-mono); font-size: 11px; color: var(--dim);
+    letter-spacing: .28em; text-transform: uppercase;
+  }
+  #topbar { pointer-events: none; }
+  #topbar button, #topbar .droite { pointer-events: auto; }
+  #topbar .sys { color: var(--cyan); text-shadow: 0 0 12px rgba(34,211,238,.7); white-space: nowrap; }
+  #topbar .droite { display: flex; gap: 18px; align-items: center; }
+  #clock { color: var(--amber); }
+  .pastille { display: inline-flex; align-items: center; gap: 7px; letter-spacing: .2em; }
+  .pastille::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
+  .pastille.on { color: var(--ok); } .pastille.on::before { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .pastille.off { color: var(--err); } .pastille.off::before { background: var(--err); }
+
+  /* ---------- scène centrale ---------- */
+  #stage {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative; padding-left: min(350px, 27vw);
+  }
+  #noyau {
+    width: min(54vh, 480px); height: min(54vh, 480px); cursor: pointer;
+    filter: drop-shadow(0 0 34px rgba(139,92,246,.35)); transition: filter .9s ease;
+    animation: flotte 7s ease-in-out infinite;
+  }
+  @keyframes flotte { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+  #noyau[data-etat="reflexion"] { filter: drop-shadow(0 0 40px rgba(139,92,246,.6)) hue-rotate(28deg); }
+  #noyau[data-etat="analyse"]   { filter: drop-shadow(0 0 40px rgba(67,255,164,.45)) hue-rotate(-62deg); }
+  #noyau[data-etat="creation"]  { filter: drop-shadow(0 0 44px rgba(255,140,60,.5)) hue-rotate(155deg); }
+  #noyau[data-etat="ecoute"]    { filter: drop-shadow(0 0 44px rgba(34,211,238,.55)); }
+  #noyau[data-mode="voix"]      { filter: drop-shadow(0 0 40px rgba(34,211,238,.45)); }
+  #mode { margin-top: 6px; font-family: var(--font-mono); font-size: 10px; letter-spacing: .34em; color: var(--dim); text-transform: uppercase; }
+  #mode b { color: var(--amber); font-weight: 600; }
+  #statut {
+    margin-top: 4px; letter-spacing: .4em; text-transform: uppercase; text-align: center;
+    font-size: 12px; font-weight: 600; color: var(--dim); font-family: var(--font-mono);
+  }
+  #statut b { color: var(--cyan); font-weight: 600; text-shadow: 0 0 14px rgba(34,211,238,.8); }
+  #soustitre {
+    width: min(86%, 640px); margin-top: 14px; min-height: 7.4em; max-height: 8.6em; overflow: hidden;
+    text-align: center; font-size: 17px; font-weight: 500; line-height: 1.45; color: #d8ccff;
+    text-shadow: 0 0 18px rgba(139,92,246,.45); display: flex; flex-direction: column; justify-content: flex-start;
+  }
+  /* aucune animation : les lignes déjà écrites ne bougent jamais, la suite s'ajoute en dessous */
+  #soustitre .ligne { overflow-wrap: anywhere; }
+  #soustitre.vous { color: var(--dim); font-style: italic; font-size: 15px; }
+  @keyframes ligne { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  #taches { position: fixed; left: 26px; bottom: 58px; width: min(340px, 27vw); display: flex; flex-direction: column; gap: 6px; z-index: 8; pointer-events: none; }
+  .tache { pointer-events: auto; font-size: 12px; font-family: var(--font-mono); padding: 7px 10px; border: 1px solid var(--line); border-left: 3px solid var(--cyan);
+           background: rgba(18,12,40,.92); color: #cdbfff; display: flex; gap: 8px; align-items: center; }
+  /* curseur clignotant pendant que Crix écrit */
+  .fen.texte.en-cours .contenu::after { content: "▍"; color: var(--cyan); animation: clignote 1s steps(2) infinite; }
+  .fen.navfen .ecriture::after { content: "▍"; color: var(--cyan); animation: clignote 1s steps(2) infinite; }
+  .msg.crix.en-cours .txt::after { content: "▍"; color: var(--cyan); animation: clignote 1s steps(2) infinite; }
+  #soustitre.ecrit .ligne:last-child::after { content: "▍"; color: var(--cyan); animation: clignote 1s steps(2) infinite; }
+  @keyframes clignote { 50% { opacity: 0; } }
+  .tache .pt { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); }
+  .tache.attente { border-left-color: var(--amber); } .tache.attente .pt { background: var(--amber); }
+  .tache.fini { border-left-color: var(--ok); } .tache.fini .pt { background: var(--ok); animation: none; }
+  .tache.echec { border-left-color: var(--err); } .tache.echec .pt { background: var(--err); animation: none; }
+  .tache .nom { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .galerie { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 12px; overflow: auto; align-content: start; }
+  .galerie a { display: block; color: inherit; text-decoration: none; border: 1px solid var(--line); background: rgba(10,6,24,.7); }
+  .galerie a:hover, .galerie a:focus-visible { border-color: var(--cyan); outline: none; }
+  .galerie img { display: block; width: 100%; height: 120px; object-fit: cover; background: #0b0b14; }
+  .galerie .leg { padding: 6px 8px; font-size: 11px; line-height: 1.35; color: #cdbfff; }
+  .galerie .leg b { display: block; color: #fff; font-size: 12px; margin-bottom: 2px; }
+  .galerie.fiche a:first-child { grid-column: 1 / -1; }
+  .galerie.fiche a:first-child img { height: 200px; }
+  .galerie.fiche a:first-child .leg b { font-size: 14px; }
+  .sources { padding: 4px 12px 14px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .sources .etiq { font: 10px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin-right: 4px; }
+  .sources a { color: #cdbfff; text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 11px; background: rgba(10,6,24,.7); max-width: 100%; }
+  .sources a:hover, .sources a:focus-visible { border-color: var(--cyan); outline: none; color: #fff; }
+  .sources a b { color: #fff; font-weight: 600; margin-right: 4px; }
+  .galerie .leg i { display: block; color: var(--dim); font-style: normal; font-family: var(--font-mono); font-size: 10px; margin-top: 3px; }
+  #aide { position: absolute; bottom: 22px; font-size: 11px; color: var(--dim); font-family: var(--font-mono); letter-spacing: .2em; text-align: center; }
+
+  /* ---------- fenêtres (déplaçables) ---------- */
+  #colonne {
+    position: fixed; top: 84px; left: 26px; bottom: 56px; width: min(340px, 27vw);
+    display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overflow-x: hidden;
+    pointer-events: none; scrollbar-width: none; z-index: 7; padding-right: 2px;
+  }
+  #colonne::-webkit-scrollbar { display: none; }
+  #bureau { position: fixed; inset: 0; pointer-events: none; z-index: 9; overflow: hidden; }
+  .fen {
+    pointer-events: auto; position: relative; flex: none; display: flex; flex-direction: column; min-height: 0;
+    background: linear-gradient(160deg, rgba(34,22,66,.96), rgba(12,8,26,.97) 55%);
+    border: 1px solid var(--line); border-top: 2px solid var(--cyan);
+    box-shadow: 0 8px 34px rgba(0,0,0,.55), 0 0 26px rgba(139,92,246,.16);
+    animation: materialiser .4s cubic-bezier(.2,.9,.3,1); max-height: 46vh;
+  }
+  .fen.warning { border-top-color: var(--amber); } .fen.result { border-top-color: var(--ok); } .fen.erreur { border-top-color: var(--err); }
+  .fen.libre { position: absolute; resize: both; overflow: hidden; max-height: none; min-width: 240px; min-height: 120px; }
+  .fen:focus-within, .fen.devant { box-shadow: 0 10px 40px rgba(0,0,0,.6), 0 0 30px rgba(34,211,238,.28); }
+  @keyframes materialiser {
+    0% { transform: translateX(-24px) skewX(-4deg); opacity: 0; filter: brightness(3); }
+    60% { filter: brightness(1.6); }
+    100% { transform: none; opacity: 1; filter: none; }
+  }
+  .barre {
+    display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px; cursor: grab; user-select: none; touch-action: none;
+    background: linear-gradient(90deg, rgba(139,92,246,.32), rgba(34,211,238,.07)); border-bottom: 1px solid var(--line);
+  }
+  .barre:active { cursor: grabbing; }
+  .barre .titre {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--cyan);
+  }
+  .fen.warning .titre { color: var(--amber); } .fen.result .titre { color: var(--ok); } .fen.erreur .titre { color: var(--err); }
+  .barre button {
+    flex: none; background: none; border: 0; cursor: pointer; color: var(--dim); width: 24px; height: 24px; font-size: 14px; line-height: 1;
+  }
+  .barre button:hover { color: var(--text); background: rgba(139,92,246,.3); }
+  .barre button.fermer:hover { color: var(--err); }
+  .contenu { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 12px; font-size: 15px; line-height: 1.45; word-break: break-word; }
+  .contenu .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .contenu code { font-family: var(--font-mono); font-size: 13px; color: var(--amber); background: rgba(255,179,71,.09); padding: 1px 5px; }
+  .contenu pre { font-family: var(--font-mono); font-size: 12px; background: rgba(0,0,0,.35); padding: 8px; margin: 6px 0; overflow-x: auto; }
+  .contenu pre code { background: none; padding: 0; color: #cdbfff; }
+  .contenu ul { margin: 4px 0 4px 18px; }
+  .pied { padding: 6px 10px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; }
+
+  /* fenêtre « navigateur » pour les fichiers créés par Crix */
+  .fen.navfen .contenu { padding: 0; display: flex; background: #0b0816; overflow: hidden; }
+  .fen.navfen iframe { flex: 1; border: 0; width: 100%; height: 100%; background: #fff; }
+  .fen.navfen img.rendu { max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
+  .fen.navfen pre.rendu { flex: 1; margin: 0; padding: 12px; overflow: auto; font-family: var(--font-mono); font-size: 13px; color: #d8ccff; white-space: pre-wrap; background: transparent; }
+  .fen.navfen .texte-md { flex: 1; overflow: auto; padding: 14px 16px; }
+  .navigateur { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--line); background: rgba(7,6,15,.7); }
+  .navigateur .adresse {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 10px;
+    background: rgba(139,92,246,.12); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 11px; color: var(--cyan-soft); border-radius: 12px;
+  }
+  .navigateur .btn { padding: 4px 8px; }
+  body.glisse iframe { pointer-events: none; }
+  body.glisse { cursor: grabbing; user-select: none; }
+  .barre-etat { font-family: var(--font-mono); font-size: 10px; color: var(--dim); padding: 3px 10px; border-top: 1px solid var(--line); letter-spacing: .1em; }
+
+  /* menu Projets */
+  #projetBtn { padding: 5px 10px; }
+  #projetBtn[aria-expanded="true"] { border-color: var(--cyan); color: var(--cyan); }
+  #projetPanel {
+    position: fixed; top: 54px; right: 440px; width: 300px; z-index: 40; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    background: rgba(14,9,30,.97); border: 1px solid var(--line); border-top: 2px solid var(--violet); box-shadow: 0 12px 40px rgba(0,0,0,.6);
+    font-family: var(--font-hud); letter-spacing: 0; text-transform: none;
+  }
+  #projetPanel[hidden] { display: none; }
+  #projetPanel h4 { font-family: var(--font-mono); font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: var(--cyan); font-weight: 600; }
+  #projetListe { display: flex; flex-direction: column; gap: 5px; max-height: 220px; overflow-y: auto; }
+  .projet {
+    cursor: pointer; text-align: left; padding: 8px 10px; background: rgba(139,92,246,.08); border: 1px solid var(--line);
+    color: var(--text); font-size: 15px; display: flex; justify-content: space-between; gap: 8px;
+  }
+  .projet:hover { border-color: var(--violet); background: rgba(139,92,246,.2); }
+  .projet.actif { border-color: var(--cyan); color: var(--cyan); background: rgba(34,211,238,.08); }
+  .projet small { font-family: var(--font-mono); font-size: 10px; letter-spacing: .15em; color: var(--ok); }
+  #projetForm { display: flex; gap: 6px; }
+  #projetNom { flex: 1; min-width: 0; padding: 8px 10px; background: rgba(139,92,246,.1); border: 1px solid var(--line); color: var(--text); font-family: var(--font-hud); font-size: 15px; }
+  #projetNom:focus { outline: none; border-color: var(--cyan); }
+  #projetPanel .vide { font-size: 13px; }
+
+  .meta { font-family: var(--font-mono); font-size: 11px; color: var(--dim); margin-top: 6px; }
+
+  .btn {
+    cursor: pointer; background: rgba(139,92,246,.12); border: 1px solid var(--line);
+    color: var(--text); padding: 6px 12px; font-family: var(--font-mono); font-size: 11px;
+    letter-spacing: .12em; text-transform: uppercase; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { background: rgba(139,92,246,.28); border-color: var(--violet); }
+  .btn.primaire { border-color: var(--cyan); color: var(--cyan); }
+  .btn.primaire:hover { background: rgba(34,211,238,.16); }
+  .btn.danger:hover { border-color: var(--err); color: var(--err); background: rgba(255,84,112,.12); }
+
+  /* ---------- panneau de droite ---------- */
+  #side {
+    width: 410px; flex: none; border-left: 1px solid var(--line); background: var(--panel);
+    backdrop-filter: blur(10px); display: flex; flex-direction: column; z-index: 6; min-height: 0;
+  }
+  #onglets { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); }
+  .onglet {
+    flex: 1; cursor: pointer; background: none; border: 0; padding: 14px 8px; color: var(--dim);
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: .3em; text-transform: uppercase;
+    border-bottom: 2px solid transparent;
+  }
+  .onglet[aria-selected="true"] { color: var(--cyan); border-bottom-color: var(--cyan); text-shadow: 0 0 10px rgba(34,211,238,.6); }
+  .onglet:hover { color: var(--text); }
+  #nouveau { flex: none; padding: 0 14px; }
+  .panneau { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 16px 8px; }
+  .panneau[hidden] { display: none; }
+
+  .msg { margin-bottom: 14px; }
+  .msg.nouveau { animation: materialiser .3s ease; }
+  .msg .qui { font-family: var(--font-mono); font-size: 10px; letter-spacing: .3em; color: var(--dim); margin-bottom: 4px; text-transform: uppercase; }
+  .msg.crix .qui { color: var(--cyan); }
+  .msg .txt {
+    font-size: 16px; line-height: 1.45; padding: 10px 12px; word-break: break-word;
+    border: 1px solid var(--line); background: rgba(24,16,48,.82); backdrop-filter: blur(6px);
+  }
+  .msg.crix .txt { border-left: 3px solid var(--cyan); background: linear-gradient(135deg, rgba(20,38,52,.85), rgba(24,16,48,.82) 60%); }
+  .msg.user .txt { border-left: 3px solid var(--violet); }
+  .msg.erreur .txt { border-left: 3px solid var(--err); color: #ffc2cc; }
+  .msg .txt code { font-family: var(--font-mono); font-size: 13px; color: var(--amber); background: rgba(255,179,71,.09); padding: 1px 5px; }
+  .msg .txt pre { font-family: var(--font-mono); font-size: 12px; background: rgba(0,0,0,.35); padding: 8px; margin: 6px 0; overflow-x: auto; }
+  .msg .txt pre code { background: none; padding: 0; color: #cdbfff; }
+  .msg .txt ul { margin: 4px 0 4px 18px; }
+  .pj { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .pj img { max-width: 150px; max-height: 110px; border: 1px solid var(--line); }
+  .puce {
+    font-family: var(--font-mono); font-size: 11px; color: var(--cyan-soft); border: 1px solid var(--line);
+    padding: 3px 8px; background: rgba(16,34,42,.82); display: inline-flex; gap: 6px; align-items: center; max-width: 100%;
+  }
+  .puce span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+  .puce button { background: none; border: 0; cursor: pointer; color: var(--dim); }
+  .puce button:hover { color: var(--err); }
+  .outils { margin-bottom: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .outil { font-family: var(--font-mono); font-size: 11px; color: var(--amber); border: 1px dashed rgba(255,179,71,.4); padding: 4px 8px; word-break: break-word; }
+  .outil em { color: var(--dim); font-style: normal; }
+  .vide { color: var(--dim); font-style: italic; font-size: 14px; line-height: 1.5; }
+
+  .fichier { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border: 1px solid var(--line); margin-bottom: 8px; background: rgba(24,16,48,.8); }
+  .fichier .ico { font-size: 20px; width: 26px; text-align: center; color: var(--cyan); flex: none; }
+  .fichier .infos { flex: 1; min-width: 0; }
+  .fichier .nom { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fichier .sous { font-family: var(--font-mono); font-size: 10px; color: var(--dim); letter-spacing: .08em; }
+  .fichier .actions { display: flex; gap: 6px; flex: none; }
+  .fichier .btn { padding: 5px 8px; }
+
+  /* ---------- zone de saisie ---------- */
+  #composer { border-top: 1px solid var(--line); padding: 12px 14px 14px; background: rgba(7,6,15,.6); }
+  #pieces { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  #pieces:empty { display: none; }
+  #saisie { display: flex; gap: 8px; align-items: flex-end; }
+  #champ {
+    flex: 1; resize: none; max-height: 130px; min-height: 42px; padding: 10px 12px;
+    background: rgba(139,92,246,.1); border: 1px solid var(--line); color: var(--text);
+    font-family: var(--font-hud); font-size: 16px; line-height: 1.35;
+  }
+  #champ::placeholder { color: var(--dim); }
+  #champ:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan); }
+  .rond {
+    flex: none; width: 42px; height: 42px; cursor: pointer; display: grid; place-items: center;
+    background: rgba(139,92,246,.12); border: 1px solid var(--line); color: var(--text);
+  }
+  .rond:hover { background: rgba(139,92,246,.3); border-color: var(--violet); }
+  .rond svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #envoyer { border-color: var(--cyan); color: var(--cyan); }
+  #envoyer:hover { background: rgba(34,211,238,.18); }
+  #voixBtn[aria-pressed="true"] { background: rgba(34,211,238,.2); border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 14px rgba(34,211,238,.45); }
+  #voixBtn.chargement { animation: clignote 1s steps(2) infinite; }
+  #rappel { margin-top: 8px; font-family: var(--font-mono); font-size: 10px; color: var(--dim); letter-spacing: .1em; display: flex; justify-content: space-between; gap: 8px; }
+
+  #toast {
+    position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0; pointer-events: none;
+    background: rgba(14,9,30,.95); border: 1px solid var(--cyan); padding: 9px 16px; z-index: 30;
+    font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; transition: all .25s;
+  }
+  #toast.visible { opacity: 1; transform: translateX(-50%); }
+
+  /* écrans étroits */
+  @media (max-width: 980px) {
+    body { flex-direction: column; overflow: auto; height: auto; min-height: 100vh; }
+    .corner, #topbar { display: none; }
+    #stage { padding-left: 0; height: 52vh; flex: none; }
+    #noyau { width: min(36vh, 300px); height: min(36vh, 300px); }
+    #aide { display: none; }
+    #colonne { position: static; width: auto; padding: 0 14px; max-height: 40vh; order: 2; pointer-events: auto; }
+    #side { width: 100%; height: 70vh; border-left: 0; border-top: 1px solid var(--line); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fen, .msg.nouveau, #noyau { animation: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="corner tl"></div><div class="corner tr"></div>
+  <div class="corner bl"></div><div class="corner br"></div>
+
+  <div id="topbar">
+    <span class="sys">◈ CRIX — NOYAU SHADOW</span>
+    <span class="droite">
+      <span class="pastille off" id="pLien">hors ligne</span>
+      <button class="btn" id="projetBtn" aria-haspopup="true" aria-expanded="false" aria-controls="projetPanel" title="Projets : créer ou ouvrir un projet">▤ Projets</button>
+      <button class="btn" id="toutFermerBtn" title="Fermer toutes les fenêtres">✕ Tout fermer</button>
+      <button class="btn" id="rangerBtn" title="Ranger les fenêtres (les remet en ordre à gauche)">⊞ Ranger</button>
+      <span class="pastille" id="pVoix">voix off</span>
+      <span id="clock">--:--:--</span>
+    </span>
+  </div>
+
+  <main id="stage">
+    
+    <svg id="noyau" viewBox="0 0 680 680" role="button" tabindex="0" aria-label="Noyau de Crix : cliquer pour activer ou couper le mode vocal">
+      <title>Noyau de Crix</title>
+      <defs>
+        <filter id="lueur" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="5" result="flou"/>
+          <feMerge><feMergeNode in="flou"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <circle cx="340" cy="340" r="300" fill="#120B24" opacity="0.85"/>
+      <circle cx="340" cy="340" r="310" fill="none" stroke="#22D3EE" stroke-width="1" opacity="0.15"/>
+      <circle cx="340" cy="340" r="270" fill="none" stroke="#8B5CF6" stroke-width="1" opacity="0.25"/>
+
+      <g stroke="#22D3EE" stroke-width="1.5" opacity="0.7">
+        <line x1="636" y1="340" x2="664" y2="340"/><line x1="340" y1="636" x2="340" y2="664"/>
+        <line x1="44" y1="340" x2="16" y2="340"/><line x1="340" y1="44" x2="340" y2="16"/>
+      </g>
+      <g stroke="#67E8F9" stroke-width="1" opacity="0.5">
+        <line x1="600" y1="490" x2="612" y2="497"/><line x1="490" y1="600" x2="497" y2="612"/>
+        <line x1="190" y1="600" x2="183" y2="612"/><line x1="80" y1="490" x2="68" y2="497"/>
+        <line x1="80" y1="190" x2="68" y2="183"/><line x1="190" y1="80" x2="183" y2="68"/>
+        <line x1="490" y1="80" x2="497" y2="68"/><line x1="600" y1="190" x2="612" y2="183"/>
+      </g>
+      <g id="rayons" stroke="#67E8F9" stroke-width="1" opacity="0.4">
+        <line x1="410" y1="340" x2="580" y2="340"/><line x1="401" y1="375" x2="550" y2="460"/>
+        <line x1="375" y1="401" x2="460" y2="550"/><line x1="340" y1="410" x2="340" y2="580"/>
+        <line x1="305" y1="401" x2="220" y2="550"/><line x1="279" y1="375" x2="130" y2="460"/>
+        <line x1="270" y1="340" x2="100" y2="340"/><line x1="279" y1="305" x2="130" y2="220"/>
+        <line x1="305" y1="279" x2="220" y2="130"/><line x1="340" y1="270" x2="340" y2="100"/>
+        <line x1="375" y1="279" x2="460" y2="130"/><line x1="401" y1="305" x2="550" y2="220"/>
+      </g>
+
+      <g id="octo"><polygon points="571,436 436,571 244,571 109,436 109,244 244,109 436,109 571,244" fill="none" stroke="#6D28D9" stroke-width="1" opacity="0.4"/></g>
+      <g id="hexa"><polygon points="340,110 539,225 539,455 340,570 141,455 141,225" fill="none" stroke="#3B82F6" stroke-width="1.3" opacity="0.6"/></g>
+      <g id="tri"><polygon points="435,176 435,505 150,340" fill="none" stroke="#8B5CF6" stroke-width="1.3" opacity="0.65"/></g>
+      <g id="lose"><polygon points="500,340 340,500 180,340 340,180" fill="none" stroke="#22D3EE" stroke-width="1.3" opacity="0.7"/></g>
+
+      <circle id="halo1" cx="340" cy="340" r="100" fill="#4C1D95" opacity="0.3"/>
+      <circle id="halo2" cx="340" cy="340" r="68" fill="#4C1D95" opacity="0.5"/>
+      <circle cx="340" cy="340" r="44" fill="#0B0B14"/>
+      <g filter="url(#lueur)">
+        <circle id="iris" cx="340" cy="340" r="34" fill="#22D3EE"/>
+        <circle cx="340" cy="340" r="34" fill="none" stroke="#E0F7FA" stroke-width="1.2" opacity="0.7"/>
+      </g>
+      <path id="onde" d="" fill="none" stroke="#E0F7FA" stroke-width="1.4" opacity="0"/>
+      <circle id="pupille" cx="340" cy="340" r="10" fill="#0B0B14"/>
+
+      <g id="sonar" fill="none" stroke="#22D3EE" stroke-width="1.6" opacity="0">
+        <circle cx="340" cy="340" r="60"/><circle cx="340" cy="340" r="60"/><circle cx="340" cy="340" r="60"/>
+      </g>
+      <g id="balayage" opacity="0">
+        <line x1="90" y1="340" x2="590" y2="340" stroke="#67E8F9" stroke-width="2"/>
+        <line x1="90" y1="340" x2="590" y2="340" stroke="#22D3EE" stroke-width="10" opacity="0.18"/>
+      </g>
+      <g id="eclats" stroke="#E0F7FA" stroke-width="2" stroke-linecap="round" opacity="0"></g>
+
+      <g id="particules">
+        <circle cx="460" cy="180" r="4" fill="#22D3EE" opacity="0.9"/><circle cx="200" cy="150" r="3" fill="#8B5CF6" opacity="0.9"/>
+        <circle cx="520" cy="420" r="5" fill="#67E8F9" opacity="0.9"/><circle cx="160" cy="480" r="4" fill="#3B82F6" opacity="0.9"/>
+        <circle cx="300" cy="560" r="3" fill="#8B5CF6" opacity="0.9"/><circle cx="560" cy="300" r="4" fill="#22D3EE" opacity="0.9"/>
+        <circle cx="120" cy="300" r="3" fill="#67E8F9" opacity="0.9"/><circle cx="420" cy="600" r="4" fill="#3B82F6" opacity="0.9"/>
+        <circle cx="260" cy="120" r="3" fill="#22D3EE" opacity="0.9"/><circle cx="600" cy="380" r="3" fill="#8B5CF6" opacity="0.9"/>
+        <rect x="-5" y="-5" width="10" height="10" transform="translate(500,180) rotate(45)" fill="#8B5CF6" opacity="0.75"/>
+        <rect x="-5" y="-5" width="10" height="10" transform="translate(180,420) rotate(45)" fill="#22D3EE" opacity="0.75"/>
+        <rect x="-5" y="-5" width="10" height="10" transform="translate(560,500) rotate(45)" fill="#3B82F6" opacity="0.75"/>
+        <rect x="-5" y="-5" width="10" height="10" transform="translate(140,180) rotate(45)" fill="#67E8F9" opacity="0.75"/>
+      </g>
+    </svg>
+
+    <div id="statut">connexion…</div>
+    <div id="mode">mode texte</div>
+    <div id="soustitre" aria-live="polite"></div>
+    <div id="aide">SYSTÈME LOCAL · OLLAMA · WHISPER · AUCUNE DONNÉE NE QUITTE CE PC</div>
+  </main>
+
+  <div id="colonne" aria-live="polite"></div>
+  <div id="taches" aria-live="polite" aria-label="Tâches en cours"></div>
+  <div id="bureau"></div>
+
+  <div id="projetPanel" hidden role="dialog" aria-label="Projets">
+    <h4 id="projetTitre">Projets</h4>
+    <div id="projetListe"></div>
+    <form id="projetForm" autocomplete="off">
+      <input id="projetNom" maxlength="40" placeholder="Nom du nouveau projet" aria-label="Nom du nouveau projet">
+      <button class="btn primaire" type="submit">Créer</button>
+    </form>
+    <button class="btn danger" id="projetFermer" type="button" hidden>Fermer le projet actuel</button>
+    <p class="vide">Quand un projet est ouvert, les fichiers que Crix crée y sont rangés.</p>
+  </div>
+
+  <aside id="side">
+    <div id="onglets" role="tablist">
+      <button class="onglet" role="tab" id="tabChat" aria-selected="true" aria-controls="chat">Conversation</button>
+      <button class="onglet" role="tab" id="tabFichiers" aria-selected="false" aria-controls="fichiers">Fichiers</button>
+      <button class="btn danger" id="nouveau" title="Effacer la conversation en cours" style="margin:8px 10px; align-self:center">Effacer</button>
+    </div>
+
+    <section class="panneau" id="chat" role="tabpanel" aria-labelledby="tabChat">
+      <p class="vide" id="videChat">Écris un message, dis-le à voix haute (bouton micro), ou joins un fichier ou une image avec le trombone.</p>
+    </section>
+    <section class="panneau" id="fichiers" role="tabpanel" aria-labelledby="tabFichiers" hidden>
+      <p class="vide" id="videFichiers">Aucun fichier pour l'instant. Les fichiers créés par Crix et ceux que tu joins apparaîtront ici.</p>
+    </section>
+
+    <div id="composer">
+      <div id="pieces"></div>
+      <div id="saisie">
+        <button class="rond" id="joindre" aria-label="Joindre un fichier ou une image" title="Joindre un fichier ou une image">
+          <svg viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.9-8.9a3.7 3.7 0 0 1 5.2 5.2l-8.9 8.9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/></svg>
+        </button>
+        <textarea id="champ" rows="1" placeholder="Parle à Crix…" aria-label="Message pour Crix"></textarea>
+        <button class="rond" id="voixBtn" aria-pressed="false" aria-label="Activer le mode vocal" title="Mode vocal : désactivé">
+          <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <button class="rond" id="envoyer" aria-label="Envoyer" title="Envoyer (Entrée)">
+          <svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-7-7-1z"/></svg>
+        </button>
+      </div>
+      <div id="rappel"><span>Entrée : envoyer · Maj+Entrée : ligne</span><span id="infoVoix">voix désactivée</span></div>
+      <input type="file" id="selecteur" multiple hidden
+             accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.txt,.md,.csv,.json,.py,.html,.css,.js,.xml,.log,.yaml,.yml,.ini,.pdf,.docx,.zip">
+    </div>
+  </aside>
+
+  <div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const TOKEN = $('meta[name="crix-token"]').content;
+const EXT_OK = ["png","jpg","jpeg","gif","webp","bmp","txt","md","csv","json","py","html","css","js","xml","log","yaml","yml","ini","pdf","docx","zip"];
+const TAILLE_MAX = 25 * 1024 * 1024;
+
+/* ------------------------------------------------------------------ utilitaires */
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+function md(texte) {
+  // mini-markdown sûr : tout est échappé d'abord, puis on remet gras, code, listes
+  let h = esc(texte);
+  h = h.replace(/```(?:\w+)?\n?([\s\S]*?)```/g, (m, c) => "<pre><code>" + c.replace(/\n$/, "") + "</code></pre>");
+  return h.split(/(<pre>[\s\S]*?<\/pre>)/).map((part) => {
+    if (part.startsWith("<pre>")) return part;
+    part = part.replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+    let out = "", liste = false;
+    for (const l of part.split("\n")) {
+      const puce = l.match(/^\s*[-*]\s+(.*)$/);
+      if (puce) { if (!liste) { out += "<ul>"; liste = true; } out += "<li>" + puce[1] + "</li>"; }
+      else { if (liste) { out += "</ul>"; liste = false; } out += l + "<br>"; }
+    }
+    if (liste) out += "</ul>";
+    return out.replace(/(<br>)+$/, "");
+  }).join("");
+}
+
+function taille(o) { return o < 1024 ? o + " o" : o < 1048576 ? (o / 1024).toFixed(1) + " Ko" : (o / 1048576).toFixed(1) + " Mo"; }
+const urlFichier = (f, dl) => f.url + "?t=" + encodeURIComponent(TOKEN) + (dl ? "&dl=1" : "");
+const ICONES = { image: "▣", audio: "♪", texte: "≡", fichier: "◫" };
+
+async function post(url, corps) {
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-Crix-Token": TOKEN }, body: JSON.stringify(corps || {}) });
+    return await r.json();
+  } catch (e) { return { ok: false, erreur: String(e) }; }
+}
+
+let minuteurToast = null;
+function toast(texte) {
+  const t = $("#toast"); t.textContent = texte; t.classList.add("visible");
+  clearTimeout(minuteurToast); minuteurToast = setTimeout(() => t.classList.remove("visible"), 2600);
+}
+
+setInterval(() => { $("#clock").textContent = new Date().toLocaleTimeString("fr-FR"); }, 1000);
+
+/* ------------------------------------------------------------------ noyau animé (un mouvement par mode) */
+const reduit = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const NS = "http://www.w3.org/2000/svg";
+const els = {};
+["rayons","octo","hexa","tri","lose","particules","halo1","halo2","iris","pupille","onde","sonar","balayage","eclats"].forEach((id) => { els[id] = document.getElementById(id); });
+const noyau = document.getElementById("noyau");
+const GROUPES = ["rayons", "octo", "hexa", "tri", "lose", "particules"];
+const VITESSES = { rayons: -2, octo: 3, hexa: -5, tri: 8, lose: -11, particules: 4 };   // degrés par seconde (au repos)
+const angle = { rayons: 0, octo: 0, hexa: 0, tri: 0, lose: 0, particules: 0 };
+const PHASE = { rayons: 0, octo: 1.1, hexa: 2.2, tri: 3.3, lose: 4.4, particules: 5.5 };
+const particules = [...els.particules.children].map((n, i) => ({ n, p: i * 1.7, base: n.getAttribute("transform") || "" }));
+const sonar = [...els.sonar.children];
+const eclats = [];
+for (let k = 0; k < 14; k++) { const l = document.createElementNS(NS, "line"); els.eclats.appendChild(l); eclats.push(l); }
+
+/* Réglages de mouvement de chaque mode :
+   vit = vitesse de rotation · resp = amplitude de « respiration » des formes · rythme = vitesse de respiration
+   agit = agitation des particules · cible = énergie de l'iris et du halo */
+const MODES = {
+  repos_texte: { vit: 0.8, resp: 0.014, rythme: 1.2, agit: 5,  sonar: 0,    scan: 0, forge: 0, texte: "au repos",        mode: "texte" },
+  repos_voix:  { vit: 1.3, resp: 0.022, rythme: 1.8, agit: 8,  sonar: 0.18, scan: 0, forge: 0, texte: "prêt à t'écouter", mode: "vocal" },
+  ecoute:      { vit: 1.8, resp: 0.03,  rythme: 5,   agit: 10, sonar: 0.5,  scan: 0, forge: 0, texte: "je t'écoute",      mode: "vocal" },
+  reflexion:   { vit: 4.2, resp: 0.05,  rythme: 7,   agit: 24, sonar: 0,    scan: 0, forge: 0, texte: "je réfléchis",     mode: null },
+  analyse:     { vit: 2.4, resp: 0.02,  rythme: 2.5, agit: 8,  sonar: 0,    scan: 1, forge: 0, texte: "j'analyse",        mode: null },
+  creation:    { vit: 3.2, resp: 0.075, rythme: 4,   agit: 28, sonar: 0,    scan: 0, forge: 1, texte: "je crée",          mode: null },
+  reponse:     { vit: 2.2, resp: 0.03,  rythme: 3,   agit: 12, sonar: 0,    scan: 0, forge: 0, texte: "je réponds",       mode: null },
+};
+let etatServeur = "repos", voixActive = false;
+let impulsion = 0, energie = 0.06, t = 0, dernier = performance.now();
+const lissage = { vit: 1, resp: 0.014, agit: 5, sonar: 0, scan: 0, forge: 0 };
+
+function cleMode() { return etatServeur === "repos" ? (voixActive ? "repos_voix" : "repos_texte") : (MODES[etatServeur] ? etatServeur : "repos_texte"); }
+
+function transformer(k, a, s) { return "translate(340 340) rotate(" + a.toFixed(2) + ") scale(" + s.toFixed(4) + ") translate(-340 -340)"; }
+
+function imageNoyau(ts) {
+  requestAnimationFrame(imageNoyau);
+  const dt = Math.min(0.05, (ts - dernier) / 1000); dernier = ts; t += dt;
+  const cle = cleMode(), m = MODES[cle], f = reduit ? 0.12 : 1, mix = Math.min(1, dt * 4);
+  for (const k of ["vit", "resp", "agit", "sonar", "scan", "forge"]) lissage[k] += (m[k] - lissage[k]) * mix;
+
+  GROUPES.forEach((k, i) => {
+    angle[k] += VITESSES[k] * lissage.vit * f * dt;
+    // la création fait « battre » chaque forme l'une après l'autre ; la réflexion les fait vibrer
+    const respiration = 1 + lissage.resp * f * Math.sin(t * m.rythme + PHASE[k]);
+    els[k].setAttribute("transform", transformer(k, angle[k], respiration));
+  });
+  // particules : chacune dérive sur sa propre trajectoire (tout le noyau reste vivant, même au repos)
+  const a = lissage.agit * f;
+  for (const q of particules) {
+    const dx = a * Math.sin(t * 0.9 + q.p) + a * 0.5 * Math.sin(t * 2.3 + q.p * 2);
+    const dy = a * Math.cos(t * 0.7 + q.p * 1.3) + a * 0.5 * Math.cos(t * 2.9 + q.p);
+    q.n.style.transform = "translate(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px)";
+  }
+
+  // énergie de l'iris et du halo
+  const cibles = {
+    repos_texte: 0.06 + 0.03 * Math.sin(t * 1.2), repos_voix: 0.14 + 0.05 * Math.sin(t * 1.8),
+    ecoute: 0.3 + 0.12 * Math.sin(t * 5), reflexion: 0.5 + 0.12 * Math.sin(t * 9) + 0.06 * Math.sin(t * 23),
+    analyse: 0.34 + 0.06 * Math.sin(t * 3), creation: 0.55 + 0.15 * Math.sin(t * 4),
+    reponse: 0.42 + impulsion,
+  };
+  impulsion *= Math.pow(0.03, dt);
+  energie += (cibles[cle] - energie) * Math.min(1, dt * 6);
+  els.iris.setAttribute("r", (34 * (1 + 0.12 * energie)).toFixed(2));
+  els.halo1.setAttribute("r", (100 * (1 + 0.22 * energie)).toFixed(2));
+  els.halo1.setAttribute("opacity", (0.3 + 0.4 * energie).toFixed(3));
+  els.halo2.setAttribute("opacity", (0.5 + 0.3 * energie).toFixed(3));
+
+  // pupille : grossit avec l'énergie ; en analyse elle « balaie » du regard
+  let px = 340, py = 340;
+  if (lissage.scan > 0.02 && !reduit) { px += 13 * lissage.scan * Math.sin(t * 2.1); py += 8 * lissage.scan * Math.sin(t * 3.3 + 1); }
+  els.pupille.setAttribute("cx", px.toFixed(1)); els.pupille.setAttribute("cy", py.toFixed(1));
+  els.pupille.setAttribute("r", (10 + 6 * energie).toFixed(2));
+
+  // sonar : ondes qui s'étendent (écoute et mode vocal)
+  if (lissage.sonar > 0.01 && !reduit) {
+    els.sonar.setAttribute("opacity", "1");
+    sonar.forEach((c, i) => {
+      const ph = (t * (0.25 + lissage.sonar) + i / 3) % 1;
+      c.setAttribute("r", (58 + ph * 250).toFixed(1));
+      c.setAttribute("opacity", ((1 - ph) * Math.min(0.75, lissage.sonar + 0.15)).toFixed(3));
+    });
+  } else els.sonar.setAttribute("opacity", "0");
+
+  // balayage : ligne qui parcourt l'orbe (analyse)
+  if (lissage.scan > 0.02 && !reduit) {
+    els.balayage.setAttribute("opacity", lissage.scan.toFixed(2));
+    els.balayage.setAttribute("transform", "translate(0 " + (225 * Math.sin(t * 1.7)).toFixed(1) + ")");
+  } else els.balayage.setAttribute("opacity", "0");
+
+  // éclats : étincelles de « forge » (création)
+  if (lissage.forge > 0.02 && !reduit) {
+    els.eclats.setAttribute("opacity", lissage.forge.toFixed(2));
+    eclats.forEach((l, i) => {
+      const ang = (i / eclats.length) * 6.2832 + t * 0.6, pulse = Math.abs(Math.sin(t * 3.4 + i * 0.9));
+      const r1 = 112 + 90 * pulse, r2 = r1 + 14 + 34 * pulse;
+      l.setAttribute("x1", (340 + r1 * Math.cos(ang)).toFixed(1)); l.setAttribute("y1", (340 + r1 * Math.sin(ang)).toFixed(1));
+      l.setAttribute("x2", (340 + r2 * Math.cos(ang)).toFixed(1)); l.setAttribute("y2", (340 + r2 * Math.sin(ang)).toFixed(1));
+    });
+  } else els.eclats.setAttribute("opacity", "0");
+
+  // anneau d'onde : écoute, réflexion, création, parole
+  if (energie > 0.12 && !reduit) {
+    let d = "";
+    const bruit = cle === "creation" ? 11 : 7;
+    for (let an = 0; an <= 6.2832; an += 0.07) {
+      const r = 47 + bruit * energie * Math.sin(an * (cle === "reflexion" ? 13 : 9) + t * 7);
+      d += (an === 0 ? "M" : "L") + (340 + r * Math.cos(an)).toFixed(1) + " " + (340 + r * Math.sin(an)).toFixed(1);
+    }
+    els.onde.setAttribute("d", d + "Z");
+    els.onde.setAttribute("opacity", Math.min(0.9, energie + 0.15).toFixed(2));
+  } else els.onde.setAttribute("opacity", "0");
+}
+requestAnimationFrame(imageNoyau);
+
+function definirEtat(etat) {
+  etatServeur = MODES[etat] || etat === "repos" ? etat : "repos";
+  rafraichirEtat();
+}
+function rafraichirEtat() {
+  const cle = cleMode(), m = MODES[cle];
+  noyau.dataset.etat = etatServeur === "repos" ? "repos" : etatServeur;
+  noyau.dataset.mode = voixActive ? "voix" : "texte";
+  $("#statut").innerHTML = "Crix · <b>" + m.texte + "</b>";
+  $("#mode").innerHTML = "mode <b>" + (voixActive ? "vocal" : "texte") + "</b>";
+}
+
+/* ------------------------------------------------------------------ onglets */
+function choisirOnglet(nom) {
+  const chat = nom === "chat";
+  $("#tabChat").setAttribute("aria-selected", chat); $("#tabFichiers").setAttribute("aria-selected", !chat);
+  $("#chat").hidden = !chat; $("#fichiers").hidden = chat;
+}
+$("#tabChat").addEventListener("click", () => choisirOnglet("chat"));
+$("#tabFichiers").addEventListener("click", () => choisirOnglet("fichiers"));
+
+/* ------------------------------------------------------------------ fenêtres déplaçables */
+const colonne = $("#colonne"), bureau = $("#bureau");
+let zMax = 10, cascade = 0, ordreFenetres = 0;
+
+function premierPlan(fen) {
+  if (!fen.classList.contains("libre")) return;
+  fen.style.zIndex = ++zMax;
+  bureau.querySelectorAll(".fen.devant").forEach((n) => n.classList.remove("devant"));
+  fen.classList.add("devant");
+}
+function liberer(fen) {
+  if (fen.classList.contains("libre")) return;
+  const r = fen.getBoundingClientRect();
+  bureau.appendChild(fen);
+  fen.classList.add("libre");
+  fen.style.width = r.width + "px"; fen.style.height = Math.min(r.height, innerHeight * 0.7) + "px";
+  fen.style.left = r.left + "px"; fen.style.top = r.top + "px";
+  fen.style.animation = "none";
+}
+function placerDans(fen, x, y) {
+  fen.style.left = Math.max(-fen.offsetWidth + 90, Math.min(innerWidth - 90, x)) + "px";
+  fen.style.top = Math.max(0, Math.min(innerHeight - 40, y)) + "px";
+}
+function rendreDeplacable(fen, barre) {
+  barre.tabIndex = 0;
+  barre.setAttribute("role", "group");
+  barre.setAttribute("aria-label", "Fenêtre " + (barre.querySelector(".titre")?.textContent || "") + " : glisse pour la déplacer, ou utilise les flèches du clavier");
+  barre.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button") || innerWidth <= 980) return;
+    e.preventDefault();
+    liberer(fen); premierPlan(fen);
+    const r = fen.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    document.body.classList.add("glisse");
+    barre.setPointerCapture(e.pointerId);
+    const bouger = (ev) => placerDans(fen, ev.clientX - dx, ev.clientY - dy);
+    const finir = () => {
+      document.body.classList.remove("glisse");
+      barre.removeEventListener("pointermove", bouger); barre.removeEventListener("pointerup", finir); barre.removeEventListener("pointercancel", finir);
+    };
+    barre.addEventListener("pointermove", bouger); barre.addEventListener("pointerup", finir); barre.addEventListener("pointercancel", finir);
+  });
+  barre.addEventListener("keydown", (e) => {
+    const pas = e.shiftKey ? 60 : 20, d = { ArrowLeft: [-pas, 0], ArrowRight: [pas, 0], ArrowUp: [0, -pas], ArrowDown: [0, pas] }[e.key];
+    if (!d || e.target !== barre) return;
+    e.preventDefault(); liberer(fen); premierPlan(fen);
+    placerDans(fen, fen.offsetLeft + d[0], fen.offsetTop + d[1]);
+  });
+  fen.addEventListener("pointerdown", () => premierPlan(fen));
+}
+
+/* Crée une fenêtre. Par défaut elle s'empile, rangée, à gauche de l'orbe ; dès qu'on la déplace elle devient libre. */
+function creerFenetre(titre, options) {
+  const o = options || {};
+  const fen = document.createElement("section");
+  fen.className = "fen " + (o.genre || "");
+  fen.setAttribute("aria-label", titre);
+  fen.dataset.ordre = String(++ordreFenetres);
+  const barre = document.createElement("div"); barre.className = "barre";
+  const t = document.createElement("span"); t.className = "titre"; t.textContent = titre; t.title = titre;
+  const fermer = document.createElement("button"); fermer.className = "fermer"; fermer.textContent = "✕"; fermer.title = "Fermer la fenêtre"; fermer.setAttribute("aria-label", "Fermer la fenêtre " + titre);
+  barre.append(t);
+  (o.boutons || []).forEach((b) => barre.appendChild(b));
+  barre.appendChild(fermer);
+  const contenu = document.createElement("div"); contenu.className = "contenu";
+  fen.append(barre, contenu);
+  fermer.addEventListener("click", () => { fen.remove(); if (o.surFermeture) o.surFermeture(); });
+  rendreDeplacable(fen, barre);
+  if (o.libre) {
+    fen.classList.add("libre"); bureau.appendChild(fen);
+    fen.style.width = o.largeur + "px"; fen.style.height = o.hauteur + "px";
+    const c = (cascade++ % 6) * 30; fen.style.left = (o.x + c) + "px"; fen.style.top = (o.y + c) + "px";
+    premierPlan(fen);
+  } else {
+    colonne.prepend(fen);
+    // on garde au plus 4 fenêtres rangées : les plus anciennes disparaissent
+    const rangees = [...colonne.querySelectorAll(".fen.texte, .fen.result")];
+    rangees.slice(4).forEach((n) => n.remove());
+  }
+  return { fen, contenu, titre: t, barre };
+}
+
+function rangerFenetres() {
+  [...bureau.querySelectorAll(".fen.libre:not(.navfen)")].forEach((fen) => {
+    fen.classList.remove("libre", "devant"); fen.style.cssText = "";
+    colonne.appendChild(fen);
+  });
+  cascade = 0;
+  const x0 = Math.min(colonne.getBoundingClientRect().right + 24, innerWidth * 0.4);
+  [...bureau.querySelectorAll(".fen.navfen")].forEach((fen, i) => {
+    fen.style.left = (x0 + i * 30) + "px"; fen.style.top = (90 + i * 30) + "px"; premierPlan(fen);
+  });
+  toast("Fenêtres rangées");
+}
+$("#rangerBtn").addEventListener("click", rangerFenetres);
+
+/* Fermeture par commande (« ferme la dernière fenêtre », « ferme toutes les fenêtres »...) : on ne ferme jamais une demande d'autorisation en attente. */
+function fermerFenetres(cible) {
+  let liste = [...document.querySelectorAll(".fen")].filter((f) => !(f.id || "").startsWith("conf-"));
+  if (cible === "fichiers") liste = liste.filter((f) => f.classList.contains("navfen"));
+  liste.sort((a, b) => Number(b.dataset.ordre || 0) - Number(a.dataset.ordre || 0));
+  if (cible === "derniere") liste = liste.slice(0, 1);
+  else if (cible === "recentes") liste = liste.slice(0, 3);
+  liste.forEach((f) => { const b = f.querySelector(".fermer"); if (b) b.click(); else f.remove(); });
+}
+$("#toutFermerBtn").addEventListener("click", () => fermerFenetres("toutes"));
+
+/* petites fenêtres d'information (autorisations, problèmes) */
+function ajouterCarte(titre, corps, genre, extra) {
+  const w = creerFenetre(titre, { genre: genre || "" });
+  if (corps) w.contenu.innerHTML = md(corps);
+  if (extra) extra(w.contenu, w.fen);
+  return w.fen;
+}
+
+/* ------------------------------------------------------------------ conversation (panneau de droite) + fenêtres de réponse */
+const chat = $("#chat");
+let bulle = null, texteCourant = "", fenReponse = null, derniereQuestion = "";
+
+function defiler() { chat.scrollTop = chat.scrollHeight; }
+
+function ajouterMessage(role, texte, fichiers) {
+  const vide = $("#videChat"); if (vide) vide.remove();
+  const el = document.createElement("div");
+  el.className = "msg nouveau " + role;
+  el.addEventListener("animationend", () => el.classList.remove("nouveau"), { once: true });
+  const qui = { user: "Toi", crix: "Crix", erreur: "Problème" }[role];
+  el.innerHTML = '<div class="qui">' + qui + '</div><div class="txt"></div>';
+  const zone = el.querySelector(".txt");
+  zone.innerHTML = role === "crix" ? md(texte) : esc(texte).replace(/\n/g, "<br>");
+  if (fichiers && fichiers.length) {
+    const pj = document.createElement("div"); pj.className = "pj";
+    for (const f of fichiers) {
+      if (f.genre === "image") { const im = document.createElement("img"); im.src = urlFichier(f); im.alt = f.nom; pj.appendChild(im); }
+      else { const p = document.createElement("span"); p.className = "puce"; p.textContent = ICONES[f.genre] + " " + f.nom.split("/").pop(); pj.appendChild(p); }
+    }
+    zone.appendChild(pj);
+  }
+  chat.appendChild(el); defiler();
+  return el;
+}
+
+const SEUIL_FENETRE = 420;   // au-delà (ou liste, code, plusieurs paragraphes) la réponse devient un document dans une fenêtre
+let modeFenetre = false, minuteurSousTitre = null;
+
+function nettoyerPourLire(t) {
+  return t.replace(/```[\s\S]*?(```|$)/g, " ").replace(/[*_`#>]+/g, "").replace(/^\s*[-•]\s+/gm, "").trim();
+}
+const LIGNES_PAR_PAGE = 4;
+function afficherSousTitre(texte, vous) {
+  const zone = $("#soustitre");
+  clearTimeout(minuteurSousTitre);
+  zone.classList.toggle("vous", !!vous);
+  const toutes = nettoyerPourLire(texte).split(/(?<=[.!?…:;])\s+|\n+/).map((l) => l.trim()).filter(Boolean);
+  // « pages » de 4 lignes : une ligne déjà écrite ne bouge jamais ; seule la dernière grandit, sur place
+  const debut = Math.max(0, Math.floor((toutes.length - 1) / LIGNES_PAR_PAGE) * LIGNES_PAR_PAGE);
+  const lignes = toutes.slice(debut);
+  while (zone.children.length > lignes.length) zone.lastChild.remove();
+  lignes.forEach((l, i) => {
+    let d = zone.children[i];
+    if (!d) { d = document.createElement("div"); d.className = "ligne"; zone.appendChild(d); }
+    if (d.textContent !== l) d.textContent = l;
+  });
+}
+function effacerSousTitre(delai) {
+  clearTimeout(minuteurSousTitre);
+  minuteurSousTitre = setTimeout(() => { if (!bulle) $("#soustitre").innerHTML = ""; }, delai);
+}
+function doitEtreFenetre(t) {
+  return t.length > SEUIL_FENETRE || /```/.test(t) || (t.match(/^\s*(?:[-*•]|\d+[.)])\s+/gm) || []).length >= 4 || (t.match(/\n\s*\n/g) || []).length >= 2;
+}
+function ouvrirFenetreReponse() {
+  const court = derniereQuestion.length > 30 ? derniereQuestion.slice(0, 29) + "…" : derniereQuestion;
+  fenReponse = creerFenetre("Crix" + (court ? " · " + court : ""), { genre: "texte en-cours" });
+  const copier = document.createElement("button"); copier.textContent = "⧉"; copier.title = "Copier la réponse"; copier.setAttribute("aria-label", "Copier la réponse");
+  copier.addEventListener("click", () => { navigator.clipboard?.writeText(texteDe(fenReponseDe(copier))).then(() => toast("Réponse copiée"), () => toast("Copie impossible")); });
+  fenReponse.barre.insertBefore(copier, fenReponse.barre.lastChild);
+  fenReponse.fen.dataset.texte = "";
+  $("#soustitre").innerHTML = "";
+}
+
+function demarrerReponse(mode) {
+  texteCourant = "";
+  modeFenetre = mode === "fenetre";
+  bulle = ajouterMessage("crix", "", null);
+  bulle.classList.add("en-cours");
+  $("#soustitre").classList.remove("vous");
+  $("#soustitre").classList.add("ecrit");
+  if (modeFenetre) ouvrirFenetreReponse();
+}
+function fenReponseDe(btn) { return btn.closest(".fen"); }
+function texteDe(fen) { return fen.dataset.texte || ""; }
+function ajouterMorceau(m) {
+  if (!bulle) demarrerReponse();
+  texteCourant += m; impulsion = Math.min(0.35, impulsion + 0.12);
+  bulle.querySelector(".txt").innerHTML = md(texteCourant);
+  if (!fenReponse && doitEtreFenetre(texteCourant)) ouvrirFenetreReponse();
+  if (fenReponse) {
+    fenReponse.contenu.innerHTML = md(texteCourant); fenReponse.fen.dataset.texte = texteCourant;
+    fenReponse.contenu.scrollTop = fenReponse.contenu.scrollHeight;
+  } else afficherSousTitre(texteCourant, false);
+  defiler();
+}
+function finirReponse(texte, erreur) {
+  if (bulle) {
+    bulle.classList.remove("en-cours");
+    if (texte) bulle.querySelector(".txt").innerHTML = md(texte);
+    else bulle.remove();
+  }
+  if (!fenReponse && texte && doitEtreFenetre(texte)) ouvrirFenetreReponse();
+  if (fenReponse) {
+    fenReponse.fen.classList.remove("en-cours");
+    if (texte) { fenReponse.contenu.innerHTML = md(texte); fenReponse.fen.dataset.texte = texte; }
+    else fenReponse.fen.remove();
+  } else if (texte) afficherSousTitre(texte, false);
+  bulle = null; fenReponse = null; texteCourant = ""; modeFenetre = false;
+  $("#soustitre").classList.remove("ecrit");
+  effacerSousTitre(14000);
+  defiler();
+}
+
+/* confirmations */
+function carteConfirmation(ev) {
+  const el = ajouterCarte("Autorisation demandée", "", "warning", (corps) => {
+    const q = document.createElement("div"); q.textContent = ev.question; corps.appendChild(q);
+    const act = document.createElement("div"); act.className = "actions";
+    const oui = document.createElement("button"); oui.className = "btn primaire"; oui.textContent = "Autoriser";
+    const non = document.createElement("button"); non.className = "btn danger"; non.textContent = "Refuser";
+    oui.addEventListener("click", () => post("/api/confirmation", { id: ev.id, ok: true }));
+    non.addEventListener("click", () => post("/api/confirmation", { id: ev.id, ok: false }));
+    act.append(oui, non); corps.appendChild(act);
+    const aide = document.createElement("div"); aide.className = "meta"; aide.textContent = "Tu peux aussi répondre « oui » ou « non » à voix haute si le mode vocal est actif."; corps.appendChild(aide);
+  });
+  el.id = "conf-" + ev.id;
+}
+function fermerConfirmation(ev) {
+  const el = document.getElementById("conf-" + ev.id); if (!el) return;
+  el.classList.remove("warning"); el.classList.add(ev.ok ? "result" : "erreur");
+  el.querySelector(".titre").textContent = ev.ok ? "Autorisé" : "Refusé";
+  el.querySelector(".actions")?.remove();
+  setTimeout(() => el.remove(), 2500);
+}
+
+/* ------------------------------------------------------------------ fenêtres « navigateur » : le rendu des fichiers */
+const fenFichiers = new Map();   // nom du fichier -> fenêtre
+let creationEnCours = null;      // fenêtre ouverte pendant que Crix écrit un fichier
+
+const urlApercu = (f) => "/apercu/" + encodeURIComponent(TOKEN) + "/" + f.nom.split("/").map(encodeURIComponent).join("/");
+
+function boutonNav(texte, titre, action, classe) {
+  const b = document.createElement("button"); b.className = "btn " + (classe || ""); b.textContent = texte; b.title = titre; b.setAttribute("aria-label", titre);
+  b.addEventListener("click", action); return b;
+}
+
+async function remplirApercu(w, f) {
+  const z = w.contenu; z.innerHTML = "";
+  const ext = (f.nom.split(".").pop() || "").toLowerCase();
+  w.adresse.textContent = "crix://" + f.nom;
+  w.etat.textContent = (f.rendu ? "Rendu comme dans un navigateur · " : "") + taille(f.taille);
+  if (f.rendu) {
+    const fr = document.createElement("iframe");
+    // « sandbox » sans allow-same-origin : la page peut s'animer (JavaScript) mais ne peut ni parler à Crix ni sortir de son cadre
+    fr.setAttribute("sandbox", "allow-scripts"); fr.title = "Rendu de " + f.nom; fr.src = urlApercu(f) + "?r=" + Date.now();
+    z.appendChild(fr);
+  } else if (f.genre === "image") {
+    const im = document.createElement("img"); im.className = "rendu"; im.src = urlFichier(f); im.alt = f.nom; z.appendChild(im);
+  } else if (f.genre === "audio") {
+    const au = document.createElement("audio"); au.controls = true; au.src = urlFichier(f); au.style.margin = "auto"; z.appendChild(au);
+  } else if (f.genre === "texte") {
+    try {
+      const texte = await (await fetch(urlFichier(f))).text();
+      if (ext === "md") { const d = document.createElement("div"); d.className = "texte-md"; d.innerHTML = md(texte); z.appendChild(d); }
+      else { const pre = document.createElement("pre"); pre.className = "rendu"; pre.textContent = texte; z.appendChild(pre); }
+    } catch (e) { z.textContent = "Lecture impossible."; }
+  } else if (f.apercu_texte && f.apercu) {
+    const d = document.createElement("div"); d.className = "texte-md"; d.innerHTML = md(f.apercu); z.appendChild(d);
+  } else {
+    const p = document.createElement("p"); p.className = "vide"; p.style.padding = "16px"; p.textContent = "Pas d'aperçu pour ce type de fichier : utilise « Enregistrer »."; z.appendChild(p);
+  }
+}
+
+function ouvrirFenetreFichier(f, fenetreExistante) {
+  let w = fenFichiers.get(f.nom) || fenetreExistante;
+  if (w && !document.body.contains(w.fen)) { fenFichiers.delete(f.nom); w = fenetreExistante || null; }
+  if (!w) {
+    const gauche = Math.min(colonne.getBoundingClientRect().right + 24, innerWidth * 0.42);
+    const largeur = Math.max(320, Math.min(640, innerWidth - 430 - gauche - 24));
+    w = creerFenetre("▤ " + f.nom.split("/").pop(), {
+      genre: "navfen result", libre: true, largeur, hauteur: Math.min(470, innerHeight - 150), x: gauche, y: 84,
+      surFermeture: () => { for (const [k, v] of fenFichiers) if (v === w) fenFichiers.delete(k); },
+    });
+    const nav = document.createElement("div"); nav.className = "navigateur";
+    w.adresse = document.createElement("span"); w.adresse.className = "adresse";
+    nav.append(
+      boutonNav("⟳", "Actualiser l'aperçu", () => remplirApercu(w, w.f)),
+      w.adresse,
+      boutonNav("Enregistrer", "Enregistrer une copie sur ton PC", () => enregistrer(w.f), "primaire"),
+      boutonNav("Analyser", "Demander à Crix d'analyser ce fichier", () => analyser(w.f.nom)),
+    );
+    w.etat = document.createElement("div"); w.etat.className = "barre-etat";
+    w.fen.insertBefore(nav, w.contenu); w.fen.appendChild(w.etat);
+  }
+  w.f = f; w.titre.textContent = "▤ " + f.nom.split("/").pop(); w.titre.title = f.nom;
+  fenFichiers.set(f.nom, w);
+  premierPlan(w.fen);
+  remplirApercu(w, f);
+  return w;
+}
+
+/* Pendant que Crix écrit un fichier, on voit le contenu arriver en direct ; ensuite la fenêtre affiche le rendu. */
+const creationsParTache = new Map();   // identifiant de tâche ("" = demande directe) -> fenêtre d'écriture
+function creationMorceau(ev) {
+  const cle = ev.tache || "";
+  if (ev.debut) {
+    const gauche = Math.min(colonne.getBoundingClientRect().right + 24, innerWidth * 0.42);
+    const w = creerFenetre("✎ " + ev.nom + " · écriture…", {
+      genre: "navfen", libre: true, largeur: Math.max(320, Math.min(640, innerWidth - 430 - gauche - 24)),
+      hauteur: Math.min(470, innerHeight - 150), x: gauche, y: 84,
+      surFermeture: () => { if (creationsParTache.get(cle) === w) creationsParTache.delete(cle); },
+    });
+    w.brut = ""; w.code = document.createElement("pre"); w.code.className = "rendu ecriture"; w.contenu.appendChild(w.code);
+    creationsParTache.set(cle, w); return;
+  }
+  const w = creationsParTache.get(cle); if (!w) return;
+  if (ev.fichier) { w.titre.textContent = "✎ " + ev.fichier + " · écriture…"; w.brut = ""; }
+  if (ev.texte) { w.brut += ev.texte; w.code.textContent = w.brut; w.code.scrollTop = w.code.scrollHeight; }
+  impulsion = Math.min(0.35, impulsion + 0.1);
+}
+
+/* panneau des tâches de fond */
+function majTache(ev) {
+  const zone = $("#taches");
+  let ligne = zone.querySelector('[data-id="' + ev.id + '"]');
+  if (!ligne) {
+    ligne = document.createElement("div"); ligne.dataset.id = ev.id;
+    ligne.innerHTML = '<span class="pt"></span><span class="nom"></span><span class="et"></span>';
+    zone.appendChild(ligne);
+  }
+  ligne.className = "tache " + ev.etat;
+  ligne.querySelector(".nom").textContent = ev.titre; ligne.querySelector(".nom").title = ev.titre;
+  ligne.querySelector(".et").textContent = { attente: "en attente", cours: "en cours", fini: "✓", echec: "✗" }[ev.etat] || "";
+  if (ev.etat === "fini") setTimeout(() => ligne.remove(), 8000);
+  if (ev.etat === "echec") setTimeout(() => ligne.remove(), 20000);
+}
+function ouvrirGalerie(ev) {
+  const gauche = Math.min(colonne.getBoundingClientRect().right + 24, innerWidth * 0.42);
+  const avecImages = (ev.images || []).length > 0;
+  const w = creerFenetre((avecImages ? "🖼 Images" : "🔎 Sources") + " · " + ev.titre, {
+    genre: "result", libre: true, largeur: Math.max(340, Math.min(640, innerWidth - 430 - gauche - 24)),
+    hauteur: Math.min(avecImages ? 600 : 360, innerHeight - 110), x: gauche, y: 84,
+  });
+  if (avecImages) {
+    const grille = document.createElement("div"); grille.className = "galerie fiche";
+    for (const im of ev.images) {
+      const a = document.createElement("a");
+      if (/^https:\/\//.test(im.lien || "")) { a.href = im.lien; a.target = "_blank"; a.rel = "noopener noreferrer"; }
+      a.title = "Ouvrir la source";
+      const img = document.createElement("img"); img.src = urlFichier(im); img.alt = im.titre || ev.titre; img.loading = "lazy";
+      const leg = document.createElement("div"); leg.className = "leg";
+      const b = document.createElement("b"); b.textContent = im.titre || ""; leg.appendChild(b);
+      if (im.extrait) leg.appendChild(document.createTextNode(im.extrait.length > 110 ? im.extrait.slice(0, 107) + "…" : im.extrait));
+      const lic = document.createElement("i"); lic.textContent = "Source : " + (im.licence || "web"); leg.appendChild(lic);
+      a.append(img, leg); grille.appendChild(a);
+    }
+    w.contenu.appendChild(grille);
+  }
+  const liens = (ev.sources || []).filter((c) => /^https:\/\//.test(c.lien || ""));
+  if (liens.length) {
+    const bloc = document.createElement("div"); bloc.className = "sources";
+    const etiq = document.createElement("span"); etiq.className = "etiq"; etiq.textContent = "Sources"; bloc.appendChild(etiq);
+    for (const c of liens) {
+      const a = document.createElement("a"); a.href = c.lien; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = c.titre || c.nom;
+      const nom = document.createElement("b"); nom.textContent = c.nom || "Source"; a.appendChild(nom);
+      if (c.titre && c.titre !== c.nom) a.appendChild(document.createTextNode(c.titre.length > 60 ? c.titre.slice(0, 57) + "…" : c.titre));
+      bloc.appendChild(a);
+    }
+    w.contenu.appendChild(bloc);
+  }
+}
+function finTache(ev) {
+  ajouterMessage("crix", ev.texte, null);
+  if (!bulle) { afficherSousTitre(ev.texte, false); effacerSousTitre(14000); }
+}
+function fichierOuvert(f) {
+  const cle = f.tache || "";
+  const w = creationsParTache.get(cle); creationsParTache.delete(cle);
+  if (w && document.body.contains(w.fen)) {
+    // la fenêtre d'écriture devient la fenêtre de rendu
+    const nav = document.createElement("div"); nav.className = "navigateur";
+    w.adresse = document.createElement("span"); w.adresse.className = "adresse";
+    nav.append(boutonNav("⟳", "Actualiser l'aperçu", () => remplirApercu(w, w.f)), w.adresse,
+      boutonNav("Enregistrer", "Enregistrer une copie sur ton PC", () => enregistrer(w.f), "primaire"),
+      boutonNav("Analyser", "Demander à Crix d'analyser ce fichier", () => analyser(w.f.nom)));
+    w.etat = document.createElement("div"); w.etat.className = "barre-etat";
+    w.fen.insertBefore(nav, w.contenu); w.fen.appendChild(w.etat);
+    w.fen.classList.add("result");
+    const ancienneFermeture = w.fen.querySelector(".fermer");
+    ancienneFermeture.addEventListener("click", () => { for (const [k, v] of fenFichiers) if (v === w) fenFichiers.delete(k); });
+    ouvrirFenetreFichier(f, w);
+  } else ouvrirFenetreFichier(f);
+}
+
+async function enregistrer(f) {
+  const court = f.nom.split("/").pop();
+  try {
+    if (window.showSaveFilePicker) {
+      const poignee = await showSaveFilePicker({ suggestedName: court });
+      const blob = await (await fetch(urlFichier(f))).blob();
+      const w = await poignee.createWritable(); await w.write(blob); await w.close();
+      toast("Enregistré : " + court); return;
+    }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = urlFichier(f, true); a.download = court;
+  document.body.appendChild(a); a.click(); a.remove();
+  toast("Téléchargement : " + court);
+}
+function analyser(nom) { post("/api/message", { texte: "", fichiers: [nom] }); choisirOnglet("chat"); }
+
+/* ------------------------------------------------------------------ liste des fichiers (onglet) */
+let listeFichiers = [];
+function boutonsFichier(f, conteneur) {
+  const o = document.createElement("button"); o.className = "btn primaire"; o.textContent = "Ouvrir"; o.title = "Ouvrir dans une fenêtre";
+  o.addEventListener("click", () => ouvrirFenetreFichier(f)); conteneur.appendChild(o);
+  const b1 = document.createElement("button"); b1.className = "btn"; b1.textContent = "Enregistrer";
+  b1.addEventListener("click", () => enregistrer(f)); conteneur.appendChild(b1);
+}
+function rendreFichiers() {
+  const zone = $("#fichiers");
+  zone.querySelectorAll(".fichier").forEach((n) => n.remove());
+  $("#videFichiers").hidden = listeFichiers.length > 0;
+  for (const f of listeFichiers) {
+    const ligne = document.createElement("div"); ligne.className = "fichier";
+    const dossier = f.nom.includes("/") ? f.nom.split("/").slice(0, -1).join(" / ") + " · " : "";
+    ligne.innerHTML = '<div class="ico">' + (ICONES[f.genre] || "◫") + '</div><div class="infos"><div class="nom" title="' + esc(f.nom) + '">' + esc(f.nom.split("/").pop()) +
+      '</div><div class="sous">' + esc(dossier) + (f.origine === "crix" ? "CRÉÉ PAR CRIX" : "REÇU") + " · " + taille(f.taille) + "</div></div>";
+    const act = document.createElement("div"); act.className = "actions"; boutonsFichier(f, act);
+    ligne.appendChild(act); zone.appendChild(ligne);
+  }
+}
+function majFichier(f) {
+  listeFichiers = [f].concat(listeFichiers.filter((x) => x.nom !== f.nom));
+  rendreFichiers();
+}
+
+/* ------------------------------------------------------------------ menu Projets */
+let projets = { actif: null, liste: [] };
+function rendreProjets() {
+  const bouton = $("#projetBtn");
+  bouton.textContent = projets.actif ? "▤ " + projets.actif : "▤ Projets";
+  bouton.title = projets.actif ? "Projet ouvert : " + projets.actif : "Projets : créer ou ouvrir un projet";
+  $("#projetTitre").textContent = projets.actif ? "Projet ouvert : " + projets.actif : "Aucun projet ouvert";
+  const liste = $("#projetListe"); liste.innerHTML = "";
+  if (!projets.liste.length) { const p = document.createElement("p"); p.className = "vide"; p.textContent = "Aucun projet pour l'instant."; liste.appendChild(p); }
+  for (const nom of projets.liste) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "projet" + (nom === projets.actif ? " actif" : "");
+    b.innerHTML = "<span>" + esc(nom) + "</span>" + (nom === projets.actif ? "<small>OUVERT</small>" : "");
+    b.addEventListener("click", async () => { const r = await post("/api/projet", { action: "ouvrir", nom }); if (!r.ok) toast(r.erreur || "Impossible d'ouvrir le projet"); });
+    liste.appendChild(b);
+  }
+  $("#projetFermer").hidden = !projets.actif;
+}
+function basculerMenuProjets(ouvert) {
+  const panneau = $("#projetPanel"), vouloir = ouvert === undefined ? panneau.hidden : ouvert;
+  panneau.hidden = !vouloir; $("#projetBtn").setAttribute("aria-expanded", vouloir);
+  if (vouloir) $("#projetNom").focus();
+}
+$("#projetBtn").addEventListener("click", () => basculerMenuProjets());
+$("#projetForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const nom = $("#projetNom").value.trim(); if (!nom) { toast("Donne un nom au projet"); return; }
+  const r = await post("/api/projet", { action: "creer", nom });
+  if (r.ok) { $("#projetNom").value = ""; toast("Projet « " + r.actif + " » créé et ouvert"); basculerMenuProjets(false); } else toast(r.erreur || "Création impossible");
+});
+$("#projetFermer").addEventListener("click", () => post("/api/projet", { action: "fermer" }));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") basculerMenuProjets(false); });
+document.addEventListener("pointerdown", (e) => { if (!$("#projetPanel").hidden && !e.target.closest("#projetPanel, #projetBtn")) basculerMenuProjets(false); });
+
+/* ------------------------------------------------------------------ voix */
+let voixEtat = "inactif";
+function definirVoix(etat) {
+  voixEtat = etat; voixActive = etat === "actif";
+  const b = $("#voixBtn"), actif = voixActive;
+  b.setAttribute("aria-pressed", actif); b.classList.toggle("chargement", etat === "chargement");
+  const libelle = { inactif: "désactivée", chargement: "chargement du micro…", actif: "active : Crix t'écoute et te répond à voix haute" }[etat];
+  b.title = "Mode vocal : " + (actif ? "activé" : "désactivé"); b.setAttribute("aria-label", actif ? "Désactiver le mode vocal" : "Activer le mode vocal");
+  $("#infoVoix").textContent = "voix " + libelle;
+  const p = $("#pVoix"); p.textContent = actif ? "voix on" : etat === "chargement" ? "voix…" : "voix off"; p.className = "pastille" + (actif ? " on" : "");
+  if (etat === "inactif" && etatServeur === "ecoute") etatServeur = "repos";
+  rafraichirEtat();
+}
+function basculerVoix() {
+  if (voixEtat === "chargement") return;
+  post("/api/voix", { actif: voixEtat !== "actif" });
+}
+$("#voixBtn").addEventListener("click", basculerVoix);
+$("#noyau").addEventListener("click", basculerVoix);
+$("#noyau").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); basculerVoix(); } });
+
+/* ------------------------------------------------------------------ pièces jointes + envoi */
+let pieces = [];
+function ajouterPieces(fichiers) {
+  for (const f of fichiers) {
+    const ext = (f.name.split(".").pop() || "").toLowerCase();
+    if (!EXT_OK.includes(ext)) { toast("Type non pris en charge : ." + ext); continue; }
+    if (f.size > TAILLE_MAX) { toast("Fichier trop gros (25 Mo max) : " + f.name); continue; }
+    if (pieces.length >= 12) { toast("12 fichiers maximum par message"); break; }
+    pieces.push(f);
+  }
+  rendrePieces();
+}
+function rendrePieces() {
+  const z = $("#pieces"); z.innerHTML = "";
+  pieces.forEach((f, i) => {
+    const p = document.createElement("span"); p.className = "puce";
+    p.innerHTML = "<span>" + esc(f.name) + "</span>";
+    const x = document.createElement("button"); x.textContent = "✕"; x.setAttribute("aria-label", "Retirer " + f.name);
+    x.addEventListener("click", () => { pieces.splice(i, 1); rendrePieces(); });
+    p.appendChild(x); z.appendChild(p);
+  });
+}
+$("#joindre").addEventListener("click", () => $("#selecteur").click());
+$("#selecteur").addEventListener("change", (e) => { ajouterPieces([...e.target.files]); e.target.value = ""; });
+window.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("depot"); });
+window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("depot"); });
+window.addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.remove("depot"); ajouterPieces([...e.dataTransfer.files]); });
+$("#champ").addEventListener("paste", (e) => {
+  const fichiers = [...(e.clipboardData?.files || [])];
+  if (fichiers.length) { e.preventDefault(); ajouterPieces(fichiers.map((f, i) => f.name === "image.png" ? new File([f], "capture-" + Date.now() + "-" + i + ".png", { type: f.type }) : f)); }
+});
+
+async function envoyer() {
+  const champ = $("#champ"), texte = champ.value.trim();
+  if (!texte && !pieces.length) return;
+  const noms = [];
+  for (const f of pieces) {
+    try {
+      const r = await fetch("/api/upload?nom=" + encodeURIComponent(f.name), { method: "POST", headers: { "X-Crix-Token": TOKEN }, body: f });
+      const j = await r.json();
+      if (j.ok) { noms.push(j.fichier.nom); majFichier(j.fichier); if (j.extraits !== undefined) toast("Archive décompressée : " + j.extraits + " fichier(s)" + (j.ignores ? " (" + j.ignores + " ignoré(s) par sécurité)" : "")); } else toast(j.erreur || "Envoi refusé");
+    } catch (e) { toast("Envoi impossible : " + f.name); }
+  }
+  if (!texte && !noms.length) return;
+  pieces = []; rendrePieces(); champ.value = ""; champ.style.height = "";
+  choisirOnglet("chat");
+  const r = await post("/api/message", { texte, fichiers: noms });
+  if (!r.ok) toast("Crix n'a pas reçu le message.");
+}
+$("#envoyer").addEventListener("click", envoyer);
+$("#champ").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); envoyer(); } });
+$("#champ").addEventListener("input", (e) => { e.target.style.height = "auto"; e.target.style.height = Math.min(130, e.target.scrollHeight) + "px"; });
+$("#nouveau").addEventListener("click", () => { post("/api/effacer"); colonne.querySelectorAll(".fen.texte").forEach((n) => n.remove()); });
+
+/* ------------------------------------------------------------------ flux d'événements du serveur */
+function recevoir(ev) {
+  switch (ev.type) {
+    case "init":
+      definirVoix(ev.voix ? "actif" : "inactif");
+      listeFichiers = ev.fichiers || []; rendrePieces(); rendreFichiers();
+      if (ev.projets) { projets = { actif: ev.projets.actif, liste: ev.projets.liste }; rendreProjets(); }
+      chat.querySelectorAll(".msg").forEach((n) => n.remove());
+      (ev.conversation || []).forEach((m) => ajouterMessage(m.role === "user" ? "user" : "crix", m.content, null));
+      if (!chat.querySelector(".msg") && !$("#videChat")) {
+        const p = document.createElement("p"); p.className = "vide"; p.id = "videChat"; p.textContent = "Conversation vide."; chat.appendChild(p);
+      }
+      definirEtat(ev.occupe ? "reflexion" : "repos");
+      break;
+    case "etat": definirEtat(ev.etat); break;
+    case "voix": definirVoix(ev.etat); break;
+    case "projets": projets = { actif: ev.actif, liste: ev.liste }; rendreProjets(); break;
+    case "message_utilisateur":
+      if (!ev.rapide) derniereQuestion = ev.texte || "fichier joint";
+      ajouterMessage("user", ev.texte || "(fichier joint)", ev.fichiers);
+      if (ev.rapide) break;      // réponse immédiate pendant un autre travail : on ne touche pas au texte en cours
+      if (ev.source === "voix" && ev.texte) afficherSousTitre("« " + ev.texte + " »", true); else $("#soustitre").innerHTML = "";
+      break;
+    case "debut_reponse": demarrerReponse(ev.mode); break;
+    case "fenetres": if (ev.action === "fermer") fermerFenetres(ev.cible); else rangerFenetres(); break;
+    case "morceau": ajouterMorceau(ev.texte); break;
+    case "fin_reponse": finirReponse(ev.texte, ev.erreur); break;
+    case "creation": creationMorceau(ev); break;
+    case "tache": majTache(ev); break;
+    case "galerie": ouvrirGalerie(ev); break;
+    case "tache_fin": finTache(ev); break;
+    case "reponse_rapide": finTache({ texte: ev.texte }); break;
+    case "confirmation": carteConfirmation(ev); break;
+    case "confirmation_close": fermerConfirmation(ev); break;
+    case "fichier": majFichier(ev); break;
+    case "fichier_ouvrir": majFichier(ev); fichierOuvert(ev); break;
+    case "fichiers_maj": listeFichiers = ev.fichiers || []; rendreFichiers(); break;
+    case "info": ajouterCarte("Information", ev.texte, ""); ajouterMessage("crix", ev.texte, null); break;
+    case "erreur": ajouterCarte("Problème", ev.texte, "erreur"); ajouterMessage("erreur", ev.texte, null); break;
+    case "conversation_effacee":
+      chat.querySelectorAll(".msg").forEach((n) => n.remove());
+      { const p = document.createElement("p"); p.className = "vide"; p.id = "videChat"; p.textContent = "Conversation effacée."; chat.appendChild(p); }
+      break;
+  }
+}
+
+function connecter() {
+  const source = new EventSource("/api/events?t=" + encodeURIComponent(TOKEN));
+  source.onopen = () => { const p = $("#pLien"); p.textContent = "en ligne"; p.className = "pastille on"; };
+  source.onmessage = (e) => { try { recevoir(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+  source.onerror = () => {
+    const p = $("#pLien"); p.textContent = "hors ligne"; p.className = "pastille off";
+    $("#statut").innerHTML = "connexion perdue · <b>relance serveur.py</b>";
+  };
+}
+rafraichirEtat();
+connecter();
+</script>
+</body>
+</html>
