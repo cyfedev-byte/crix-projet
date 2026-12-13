@@ -144,9 +144,6 @@ def executer(intention, ctx):
                 branchement.retenir(bssid_du_pcap(hash_), mot)
                 return ("Mot de passe trouvé : " + mot
                         + "\nDis « connecte-toi avec le mot de passe trouvé » pour que je m'y connecte."), True
-            if mot:
-                return "Mot de passe trouvé : " + mot, True
-            return "Rien trouvé avec cette tentative.\nCommande : " + resultat["commande"], False
 
         return _lancer_ou_executer(ctx, "Cassage Wi-Fi", travail,
                                    "C'est parti : cassage en arrière-plan. Tu peux continuer à me parler.")
@@ -203,8 +200,7 @@ def executer(intention, ctx):
             return str(erreur), False
         return ("Jumeau « " + intention["ssid"] + " » actif (PID " + str(processus.pid) + "), configs dans "
                 + dossier.name + ". Les clients obtiendront une adresse en 10.66.0.x."), True
-
-    return None
+    
     if genre == "wifi_actif_connecter":
         info = branchement.dernier()
         if not info:
@@ -217,3 +213,5 @@ def executer(intention, ctx):
             return branchement.connecter(ssid, info["mot_de_passe"]), True
         except actions.ActionErreur as erreur:
             return str(erreur), False
+        
+    return None
