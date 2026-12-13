@@ -18,6 +18,7 @@ import actions
 import cerveau
 import demarrage
 import alias
+import wifi_actif
 import atelier
 import audit_wifi
 import extras
@@ -100,6 +101,7 @@ TEXTE_CAPACITES = (
     "- ouvrir des applications (calculatrice, bloc-notes, Chrome, Word...) ;\n"
     "- gérer le Wi-Fi : état, réseaux connus ou visibles, connexion, déconnexion, reconnexion ;\n"
     "- l'état de la batterie ;\n"
+    "- l'audit Wi-Fi ACTIF (Linux, ou Windows avec Npcap) : écoute des réseaux, capture de handshake, cassage, déauth, flood, jumeau ;\n"
     "- automatiser : « crée une routine matin : ouvre la calculatrice, range mes fichiers » ;\n"
     "- fermer ou ranger les fenêtres à l'écran ; me réveiller au démarrage du PC ;\n"
     "- analyser une image ou un document que tu joins ;\n"
@@ -564,7 +566,7 @@ def traiter(texte, ctx=None):
     genre = intention["type"]
     extras.compter()
 
-    for module in (extras, alias, organisation, securite, atelier, operations, pc):    # assistant, organisation, cybersécurité, atelier, opérations et tâches sur le PC
+    for module in (extras, alias, organisation, securite, wifi_actif, atelier, operations, pc):   # assistant, organisation, cybersécurité, atelier, opérations et tâches sur le PC
         try:
             fait_par_module = module.executer(intention, ctx)
         except actions.ActionErreur as erreur:
@@ -1026,6 +1028,8 @@ def _internet(intention, ctx):
 
 
 INTERDITS_EN_SERIE = {"demarrage_installer", "demarrage_retirer", "lancer_routine", "supprimer_routine", "creer_routine", "annuler_rangement"}
+INTERDITS_EN_SERIE |= {"wifi_actif_deauth", "wifi_actif_beacon", "wifi_actif_jumeau",
+                       "wifi_actif_capture", "wifi_actif_casser"}
 
 
 PARALLELES = {"recherche_web", "images_web", "actualites", "fichier_chercher"}      # attentes réseau/disque : lancées en même temps

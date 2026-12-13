@@ -16,6 +16,7 @@ import re
 import unicodedata
 
 import alias
+import wifi_actif
 import atelier
 import extras
 import fabrique
@@ -116,7 +117,7 @@ def _analyser(texte):
         return {"type": "aucune_action"}
 
     # --- Fonctions « assistant » (mémoire, calcul, code d'accès, configuration) puis tâches sur le PC (Phase 2)
-    for module in (extras, alias, organisation, fabrique, securite, atelier, operations, pc):
+    for module in (extras, alias, organisation, fabrique, securite, wifi_actif, atelier, operations, pc):
         if module is extras:
             trouve = module.analyser(original, n, brut=str(texte))
         elif module is fabrique:
@@ -476,6 +477,8 @@ _ATOMIQUES = {"creer_routine", "recherche_web", "images_web", "actualites", "ret
 # Phrases qui ne se découpent JAMAIS (leur texte contient lui-même des « et » ou des virgules)
 _INDIVISIBLES = {"plan_creer", "rappel_creer", "tache_ajouter", "note_ajouter", "agenda_ajouter", "consigne_ajouter", "idees", "comparer", "quiz_creer",
                  "veille_ajouter", "budget_ajouter", "code_expliquer", "code_verifier", "presse_papiers", "creer_routine", "capacite", "capacites", "non_supporte", "retenir_nom", "memoire_retenir", "memoire_oublier", "code_definir", "code_demander"}
+_INDIVISIBLES |= {"wifi_actif_scan", "wifi_actif_audit", "wifi_actif_capture",
+                  "wifi_actif_casser", "wifi_actif_deauth", "wifi_actif_beacon", "wifi_actif_jumeau"}
 _VERBES_REPRIS = re.compile(r"^(?:ouvre|ouvrir|lance|lancer|cree|creer|genere|ecris|fais|fabrique|dessine|range|ranger|ferme|fermer|montre|affiche)\b")
 _VERBES_ORDRE = (r"(?:ouvre|ouvrir|lance|lancer|cree|creer|genere|ecris|fais|fabrique|dessine|range|ranger|ferme|fermer|montre|affiche|donne|dis|cherche|"
                  r"recherche|trouve|connecte|deconnecte|reconnecte|prends|monte|baisse|coupe|calcule|retiens|efface|verrouille|copie|deplace|execute|"
