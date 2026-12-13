@@ -1,17 +1,15 @@
 """
 Tout ce qui dépend du système, isolé ici et nulle part ailleurs.
 
-POURQUOI CE FICHIER : la base de Crix est Windows, son audit Wi-Fi est défensif (lecture
-netsh, aucun paquet émis). La compétence active vient d'un outil Linux qui suppose root et
-le mode moniteur. Les deux mondes ne parlent pas la même langue.
-
-Ce fichier est la seule couture. Il répond toujours de la même façon :
+Ce fichier est la seule couture entre la base Windows de Crix et la radio active.
+Il répond toujours de la même façon :
   1) que sait faire CETTE machine ?              -> capacites()
   2) comment piloter la carte ?                  -> Radio
   3) quel nom d'interface donner à scapy ?       -> Radio.interface_scapy()
 
-Règle constante : quand une brique manque, on ne laisse pas remonter une exception
-technique. On dit ce qui manque, et comment l'installer.
+Nuance importante : sur Windows, la présence de WlanHelper prouve que l'OUTIL est là,
+pas que le PILOTE accepte le moniteur. On autorise donc l'essai, et c'est l'appel réel
+qui tranche (message clair, jamais une exception technique).
 """
 
 import os
@@ -80,7 +78,7 @@ def _exiger(outil):
 
 
 def _wlanhelper():
-    """WlanHelper.exe est livré par Npcap (OEM) : c'est lui qui bascule une carte en moniteur sous Windows."""
+    """WlanHelper.exe est livré par Npcap : c'est lui qui demande la bascule au pilote."""
     trouve = shutil.which("WlanHelper")
     if trouve:
         return trouve
@@ -93,7 +91,7 @@ def _wlanhelper():
 
 
 # ---------------------------------------------------------------------------
-# Capacités : la réponse honnête à « est-ce que je peux faire ça ici ? »
+# Capacités
 # ---------------------------------------------------------------------------
 
 def _scapy_installe():
@@ -105,23 +103,23 @@ def _scapy_installe():
 
 
 def capacites():
-    """Ce que cette machine sait faire, sans rien lancer de risqué. Ne lève jamais d'erreur."""
+    """Ce que cette machine sait tenter, sans rien lancer. Ne lève jamais d'erreur."""
     sys_ = systeme()
     cap = {
         "systeme": sys_,
         "administrateur": administrateur(),
         "scapy": _scapy_installe(),
         "moniteur": False,
+        "moniteur_outil": False,
         "emission": False,
         "cassage": False,
         "jumeau": False,
-        "moniteur": False,
-        "moniteur_outil": False,
         "manques": [],
         "raisons": {},
     }
     if sys_ == "linux":
-        cap["moniteur"] = shutil.which("iw") is not None
+        cap["moniteur_outil"] = shutil.which("iw") is not None
+        cap["moniteur"] = cap["moniteur_outil"]
         if not cap["moniteur"]:
             cap["manques"].append("iw")
             cap["raisons"]["moniteur"] = "le paquet « iw » est absent (apt install iw)"
@@ -135,10 +133,10 @@ def capacites():
             cap["raisons"]["jumeau"] = "hostapd et dnsmasq sont nécessaires (AP logiciel)"
     elif sys_ == "windows":
         cap["moniteur_outil"] = _wlanhelper() is not None
-        cap["moniteur"] = cap["moniteur_outil"]  
-        if not cap["moniteur"]:
-            cap["raisons"]["moniteur"] = ("Npcap n'est pas installé, ou sa variante OEM sans WlanHelper : "
-                                          "le pilote ne peut pas passer la carte en mode moniteur")
+        cap["moniteur"] = cap["moniteur_outil"]
+        if not cap["moniteur_outil"]:
+            cap["raisons"]["moniteur"] = ("WlanHelper est absent : Npcap n'est pas installé en variante OEM. "
+                                          "Le pilote ne peut pas passer la carte en mode moniteur.")
         cap["emission"] = cap["moniteur"] and cap["scapy"]
         cap["cassage"] = shutil.which("hashcat") is not None
         if not cap["cassage"]:
@@ -159,20 +157,20 @@ def diagnostic():
     lignes = ["Compétence Wi-Fi active sur ce PC :", "- système : " + cap["systeme"]]
     lignes.append("- droits administrateur : " + ("oui" if cap["administrateur"] else "NON"))
     lignes.append("- paquets radio (scapy) : " + ("oui" if cap["scapy"] else "non"))
-    lignes.append("- mode moniteur : " + ("oui" if cap["moniteur"] else "non"))
+    lignes.append("- outil de bascule (WlanHelper) : " + ("présent" if cap.get("moniteur_outil") else "absent"))
+    lignes.append("- mode moniteur autorisé par l'outil : " + ("oui" if cap["moniteur"] else "non"))
+    lignes.append("- pilote acceptant le moniteur : inconnu tant qu'on n'a pas essayé")
     lignes.append("- émission de trames : " + ("oui" if cap["emission"] else "non"))
     lignes.append("- cassage de mot de passe : " + ("oui" if cap["cassage"] else "non"))
     lignes.append("- point d'accès jumeau : " + ("oui" if cap["jumeau"] else "non"))
-    lignes.append("- outil de bascule (WlanHelper) : " + ("présent" if cap["moniteur_outil"] else "absent"))
-    lignes.append("- pilote acceptant le moniteur : à tester avec « teste le mode moniteur »")
     for nom, raison in cap["raisons"].items():
         lignes.append("  · " + nom + " : " + raison)
     if cap["manques"]:
         lignes.append("À installer : pip install -r requirements_wifi.txt"
                       + ("  (Linux : sudo apt install iw hashcat hostapd dnsmasq)" if cap["systeme"] == "linux" else ""))
     if not cap["emission"]:
-        lignes.append("Sans émission, l'audit DÉFENSIF existant (« audite mon wifi ») reste utilisable : "
-                      "il lit la configuration des réseaux connus, sans toucher à la carte.")
+        lignes.append("Sans émission, l'audit DÉFENSIF reste utilisable : « audite mon wifi » lit la "
+                      "configuration des réseaux connus, sans toucher à la carte.")
     return "\n".join(lignes)
 
 
@@ -230,18 +228,18 @@ def interface_amont():
 
 
 def dossier_audits():
-    """Tous les artefacts (pcap, hash, rapports) restent dans l'espace de travail, jamais dans le cwd."""
+    """Tous les artefacts (pcap, hash, rapports) restent dans l'espace de travail."""
     dossier = outils.DOSSIER_TRAVAIL.resolve() / DOSSIER_AUDITS
     dossier.mkdir(parents=True, exist_ok=True)
     return dossier
 
 
 # ---------------------------------------------------------------------------
-# Radio : une seule interface, deux implémentations
+# Radio
 # ---------------------------------------------------------------------------
 
 class Radio:
-    """Pilotage de la carte. Les deux implémentations exposent exactement la même interface."""
+    """Pilotage de la carte. Les deux implémentations exposent la même interface."""
 
     def __init__(self, iface):
         self.iface = iface
@@ -318,8 +316,8 @@ class RadioWindows(Radio):
     def _wlan(self, outil, *args):
         sortie = _lancer([outil, self.iface] + list(args))
         if "Error" in sortie:
-            raise actions.ActionErreur("Le pilote refuse le mode moniteur (code 50 = non pris en charge). "
-                                       "Les cartes Intel AC 9xxx n'implémentent pas le moniteur : "
+            raise actions.ActionErreur("Le pilote refuse la bascule (code 50 = non pris en charge). "
+                                       "Les cartes Intel AC 9xxx n'implémentent pas le mode moniteur : "
                                        "il faut une clé USB Atheros AR9271 ou MediaTek MT7612U.")
         return sortie
 

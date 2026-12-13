@@ -1,18 +1,13 @@
 """
 Émission : les trois actions qui font vraiment du bruit radio.
 
-- déauth en rafale : éjecte tous les clients d'un réseau (utile pour capturer, ou pour
-  prouver qu'un point d'accès répond) ;
-- flood de balises : noie le voisinage sous des milliers de faux SSID ;
-- jumeau (evil twin) : monte un point d'accès qui copie le nom d'un autre, avec hostapd,
-  dnsmasq et NAT vers la vraie sortie internet.
-
-Ce sont les seules actions qui modifient l'état du réseau des autres : elles demandent
-toutes un accord explicite côté execution.py.
+Chaque processus lancé (le jumeau) laisse son PID dans audits_wifi/jumeau.pid, pour que
+« arrête le jumeau » puisse réellement le tuer au lieu de simplement l'annoncer.
 """
 
 import os
 import random
+import shutil
 import string
 import subprocess
 import time
@@ -25,6 +20,8 @@ try:
     SCAPY = True
 except ImportError:
     SCAPY = False
+
+FICHIER_PID = "jumeau.pid"
 
 
 def _exiger_scapy():
@@ -63,22 +60,22 @@ def flood_balises(iface, duree=30, prefixe="FreeWiFi"):
 
 
 def jumeau(iface, ssid, canal, amont):
-    """Monte l'AP jumeau. Renvoie (processus hostapd, dossier de travail) ; l'appelant l'arrête."""
+    """Monte l'AP jumeau. Renvoie (processus hostapd, dossier) ; le PID est noté pour l'arrêt."""
     if plateforme.systeme() != "linux":
         raise actions.ActionErreur("Le jumeau demande hostapd : Linux uniquement (WSL ou machine Linux).")
     for outil in ("hostapd", "dnsmasq", "iptables"):
-        if not __import__("shutil").which(outil):
+        if shutil.which(outil) is None:
             raise actions.ActionErreur("Outil manquant pour le jumeau : " + outil + ".")
 
     dossier = plateforme.dossier_audits() / "jumeau"
     dossier.mkdir(parents=True, exist_ok=True)
-    hostapd = dossier / "hostapd.conf"
-    hostapd.write_text(
+    hostapd_conf = dossier / "hostapd.conf"
+    hostapd_conf.write_text(
         "interface=" + iface + "\ndriver=nl80211\nssid=" + ssid + "\nhw_mode=g\nchannel=" + str(canal) + "\n"
         "wmm_enabled=1\nauth_algs=1\nignore_broadcast_ssid=0\n", encoding="utf-8")
 
-    dnsmasq = dossier / "dnsmasq.conf"
-    dnsmasq.write_text(
+    dns_conf = dossier / "dnsmasq.conf"
+    dns_conf.write_text(
         "interface=" + iface + "\ndhcp-range=10.66.0.10,10.66.0.200,12h\ndhcp-option=3,10.66.0.1\n"
         "dhcp-option=6,10.66.0.1\nserver=1.1.1.1\nlog-queries\n", encoding="utf-8")
 
@@ -88,8 +85,32 @@ def jumeau(iface, ssid, canal, amont):
     if amont:
         plateforme._lancer(["iptables", "-t", "nat", "-A", "POSTROUTING", "-o", amont, "-j", "MASQUERADE"],
                            verifier=False)
-    subprocess.Popen(["dnsmasq", "-C", str(dnsmasq), "--no-daemon"],
+    subprocess.Popen(["dnsmasq", "-C", str(dns_conf), "--no-daemon"],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.5)
-    processus = subprocess.Popen(["hostapd", str(hostapd)])
+    processus = subprocess.Popen(["hostapd", str(hostapd_conf)])
+    (plateforme.dossier_audits() / FICHIER_PID).write_text(str(processus.pid), encoding="utf-8")
     return processus, dossier
+
+
+def arreter_jumeau():
+    """Tue hostapd et dnsmasq du jumeau. Renvoie True si quelque chose tournait."""
+    fichier = plateforme.dossier_audits() / FICHIER_PID
+    if not fichier.is_file():
+        return False
+    try:
+        pid = int(fichier.read_text(encoding="utf-8").strip())
+    except (ValueError, OSError):
+        fichier.unlink(missing_ok=True)
+        return False
+    for signal_ in (15, 9):
+        try:
+            os.kill(pid, signal_)
+        except ProcessLookupError:
+            break
+        except OSError:
+            pass
+        time.sleep(0.6)
+    plateforme._lancer(["pkill", "-f", "dnsmasq -C"], verifier=False)
+    fichier.unlink(missing_ok=True)
+    return True
