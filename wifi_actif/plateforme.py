@@ -115,6 +115,8 @@ def capacites():
         "emission": False,
         "cassage": False,
         "jumeau": False,
+        "moniteur": False,
+        "moniteur_outil": False,
         "manques": [],
         "raisons": {},
     }
@@ -133,6 +135,7 @@ def capacites():
             cap["raisons"]["jumeau"] = "hostapd et dnsmasq sont nécessaires (AP logiciel)"
     elif sys_ == "windows":
         cap["moniteur_outil"] = _wlanhelper() is not None
+        cap["moniteur"] = cap["moniteur_outil"]  
         if not cap["moniteur"]:
             cap["raisons"]["moniteur"] = ("Npcap n'est pas installé, ou sa variante OEM sans WlanHelper : "
                                           "le pilote ne peut pas passer la carte en mode moniteur")

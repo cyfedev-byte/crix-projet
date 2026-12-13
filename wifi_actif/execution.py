@@ -147,6 +147,7 @@ def executer(intention, ctx):
 
         return _lancer_ou_executer(ctx, "Cassage Wi-Fi", travail,
                                    "C'est parti : cassage en arrière-plan. Tu peux continuer à me parler.")
+        return "Rien trouvé avec cette tentative.\nCommande : " + resultat["commande"], False
 
     if genre == "wifi_actif_deauth":
         manque = plateforme.pret(moniteur=True, emission=True)
