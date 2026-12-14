@@ -229,6 +229,14 @@ def _avec_maquette(demande, ctx, c=None):
 def _creer_site(intention, ctx, prefixe, lieu):
     racine = outils.DOSSIER_TRAVAIL.resolve()
     demande_site, titre_doc = _demande_avec_document(intention["demande"], ctx)
+    brief_maquette = None
+    image = ctx.image_recente()
+    if image and _RENVOI_IMAGE.search(intentions.normaliser(intention["demande"])):
+        try:
+            import maquette as _maquette
+            brief_maquette = _maquette.valider(_maquette.lire(image))
+        except Exception:
+            brief_maquette = None
     base = (_slug(titre_doc) if titre_doc else "") or _nom_automatique(intention["demande"], "site")
     dossier, compteur = prefixe + base, 1
     while (racine / dossier).exists():
@@ -847,6 +855,7 @@ def _creer_image(intention, ctx):
         c.morceau_creation({"debut": True, "nom": nom, "genre": "image"})
         try:
             description = cerveau.prompt_image(demande)
+            description = description + ", " + images.indice_style() if images.indice_style() else description
             c.morceau_creation({"texte": "Description envoyée au modèle d'images :\n" + description + "\n\nCréation de l'image en cours (10 à 60 s)…"})
             image = images.generer(description)
             chemin = outils.enregistrer_image_sur(prefixe + nom, image)

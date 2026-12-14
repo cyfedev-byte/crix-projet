@@ -222,23 +222,47 @@ def _identifiant(texte):
     return re.sub(r"[^a-z0-9]+", "_", _n(texte)).strip("_")[:30] or "champ"
 
 
-def construire_spec(demande, nom=None):
+def construire_spec(demande, nom=None, brief=None):
+    """`brief` (dict venant de maquette.valider) impose nom, couleurs, textes et entités."""
     original = str(demande)
-    n = _n(original)
-    cle = _detecter_domaine(n)
+    n = _n(original + " " + (brief or {}).get("slogan", "") + " " + " ".join(
+        s.get("titre", "") for s in (brief or {}).get("sections", [])))
+    cle = (brief or {}).get("domaine") or _detecter_domaine(n)
+    if cle not in DOMAINES:
+        cle = "generique"
     d = DOMAINES[cle]
     prim, sec = d["palette"]
     for mot, paire in COULEURS.items():
         if re.search(r"\b(?:en|de couleur|couleur|theme|tons?)\s+" + mot + r"\b", n):
             prim, sec = paire
             break
-    nom_site = _propre(nom) if nom else _extraire_nom(original, n, d["nom"])
-    return {
-        "version": 1, "domaine": cle, "nom": nom_site, "slug": _slug(nom_site), "slug_db": _identifiant(nom_site)[:20] or "site",
-        "slogan": d["slogan"], "accroche": d["accroche"], "icone": d["icone"], "devise": d["devise"], "fuseau": "Africa/Douala",
-        "primaire": prim, "secondaire": sec, "atouts": [list(a) for a in d["atouts"]],
-        "entites": json.loads(json.dumps(d["entites"])), "pages": [], "demande": original[:300],
+    spec = {
+        "version": 1, "domaine": cle, "nom": "", "slug": "", "slug_db": "",
+        "slogan": d["slogan"], "accroche": d["accroche"], "icone": d["icone"], "devise": d["devise"],
+        "fuseau": "Africa/Douala", "primaire": prim, "secondaire": sec,
+        "atouts": [list(a) for a in d["atouts"]],
+        "entites": json.loads(json.dumps(d["entites"])), "pages": [], "sections": [],
+        "demande": original[:300],
     }
+    if brief:
+        if brief.get("nom"):
+            spec["nom"] = _propre(brief["nom"])
+        if brief.get("slogan"):
+            spec["slogan"] = _propre(brief["slogan"])[:90]
+        if brief.get("accroche"):
+            spec["accroche"] = _propre(brief["accroche"])[:300]
+        if brief.get("primaire"):
+            spec["primaire"] = brief["primaire"]
+        if brief.get("secondaire"):
+            spec["secondaire"] = brief["secondaire"]
+        if brief.get("entites"):
+            spec["entites"] = brief["entites"]
+        if brief.get("sections"):
+            spec["sections"] = brief["sections"]
+    spec["nom"] = _propre(nom) if nom else (spec["nom"] or _extraire_nom(original, n, d["nom"]))
+    spec["slug"] = _slug(spec["nom"])
+    spec["slug_db"] = _identifiant(spec["nom"])[:20] or "site"
+    return spec
 
 
 # ---------------------------------------------------------------------------
@@ -410,7 +434,7 @@ require __DIR__ . '/includes/header.php';
   <h1 style="margin-top:1rem"><?= e(APP_NAME) ?></h1>
   <p class="lead">%s</p>
   <div class="actions">%s<a class="btn btn-ghost" href="<?= e(url('contact.php')) ?>">Nous contacter</a></div>
-</div></section>
+</div></section>%s
 <section class="section"><div class="container"><div class="grid cards">
 %s
 </div></div></section>
