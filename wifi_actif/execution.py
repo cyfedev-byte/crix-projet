@@ -50,6 +50,7 @@ def executer(intention, ctx):
     genre = intention["type"]
 
     if genre == "wifi_actif_etat":
+        plateforme.oublier_cache()
         return plateforme.diagnostic(), False
 
     if genre == "wifi_actif_arreter":
@@ -74,7 +75,7 @@ def executer(intention, ctx):
                 if not aps:
                     return "Je n'ai capté aucun réseau (trop loin, ou carte peu sensible).", False
                 scan.enregistrer(aps)
-                analyses = [(ap, moteur.analyser([ap])) for ap in aps]
+                analyses = list(zip(aps, moteur.analyser_liste(aps)))
                 return ("J'ai capté " + str(len(aps)) + " réseaux :\n" + rapport.inventaire_texte(aps)
                         + "\n\nAnalyse :\n" + rapport.global_texte(analyses[:6])), True
             except actions.ActionErreur as erreur:

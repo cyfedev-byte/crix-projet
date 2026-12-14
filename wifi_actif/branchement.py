@@ -2,8 +2,8 @@
 Du mot de passe trouvé à la connexion réelle.
 
 Le cassage rend un mot de passe ; Windows, lui, ne sait se connecter qu'à un profil
-enregistré. Ce module comble l'écart : il écrit un profil WLAN temporaire avec la clé,
-l'installe, connecte, puis vérifie que la liaison est réellement montée.
+enregistré. Ce module comble l'écart : profil WLAN temporaire, installation, connexion,
+puis vérification que la liaison est réellement montée.
 
 Rien n'est deviné : si la connexion échoue, l'erreur Windows est rendue telle quelle.
 """
@@ -14,7 +14,6 @@ import time
 import xml.sax.saxutils as sax
 
 import actions
-import actions as _actions  # noqa: F401
 from . import plateforme
 
 FICHIER_DERNIER = "dernier_casse.json"
@@ -83,6 +82,8 @@ def connecter(ssid, mot_de_passe, wpa3=False):
         except actions.ActionErreur:
             continue
         if etat["connecte"] and etat["reseau"] == ssid:
+            plateforme.oublier_cache()
             return "Connecté à « " + ssid + " ». Le profil est enregistré, la reconnexion sera automatique."
+    plateforme.oublier_cache()
     return ("Profil installé pour « " + ssid + " », mais la liaison n'est pas encore montée "
             "(réseau hors de portée, ou mot de passe refusé).")

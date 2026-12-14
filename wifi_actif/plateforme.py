@@ -2,14 +2,12 @@
 Tout ce qui dépend du système, isolé ici et nulle part ailleurs.
 
 Ce fichier est la seule couture entre la base Windows de Crix et la radio active.
-Il répond toujours de la même façon :
-  1) que sait faire CETTE machine ?              -> capacites()
-  2) comment piloter la carte ?                  -> Radio
-  3) quel nom d'interface donner à scapy ?       -> Radio.interface_scapy()
 
-Nuance importante : sur Windows, la présence de WlanHelper prouve que l'OUTIL est là,
-pas que le PILOTE accepte le moniteur. On autorise donc l'essai, et c'est l'appel réel
-qui tranche (message clair, jamais une exception technique).
+Nuance importante : sur Windows, la présence de WlanHelper prouve que l'OUTIL est là, pas
+que le PILOTE accepte le moniteur. On autorise donc l'essai, et c'est l'appel réel qui
+tranche. Sous Linux, le type réel de l'interface est vérifié après bascule.
+
+Un cache de 30 secondes évite de relancer netsh et d'importer scapy à chaque action.
 """
 
 import os
@@ -25,6 +23,21 @@ import outils
 
 DELAI = 15
 DOSSIER_AUDITS = "audits_wifi"
+DUREE_CACHE = 30
+_cache = {}
+
+
+def _en_cache(cle, calcul):
+    maintenant = time.time()
+    if cle in _cache and maintenant - _cache[cle][0] < DUREE_CACHE:
+        return _cache[cle][1]
+    valeur = calcul()
+    _cache[cle] = (maintenant, valeur)
+    return valeur
+
+
+def oublier_cache():
+    _cache.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -102,8 +115,7 @@ def _scapy_installe():
         return False
 
 
-def capacites():
-    """Ce que cette machine sait tenter, sans rien lancer. Ne lève jamais d'erreur."""
+def _capacites():
     sys_ = systeme()
     cap = {
         "systeme": sys_,
@@ -151,6 +163,11 @@ def capacites():
     return cap
 
 
+def capacites():
+    """Version en cache de _capacites()."""
+    return _en_cache("capacites", _capacites)
+
+
 def diagnostic():
     """Texte lisible sur l'état de la compétence sur CETTE machine."""
     cap = capacites()
@@ -194,8 +211,7 @@ def pret(moniteur=False, emission=False, cassage=False, jumeau=False):
 # Cartes réseau
 # ---------------------------------------------------------------------------
 
-def interfaces():
-    """Noms des cartes Wi-Fi. Ne lève jamais d'erreur (liste vide si rien)."""
+def _interfaces():
     try:
         if systeme() == "linux":
             sortie = _lancer(["iw", "dev"])
@@ -206,6 +222,11 @@ def interfaces():
     except actions.ActionErreur:
         pass
     return []
+
+
+def interfaces():
+    """Version en cache de _interfaces()."""
+    return _en_cache("interfaces", _interfaces)
 
 
 def interface_par_defaut():
@@ -267,6 +288,12 @@ class RadioLinux(Radio):
     def _sh(self, *args, verifier=True):
         return _lancer(list(args), verifier=verifier)
 
+    def _type(self):
+        try:
+            return re.search(r"type\s+(\S+)", _lancer(["iw", "dev", self.iface, "info"])).group(1)
+        except Exception:
+            return "?"
+
     def mode_moniteur(self):
         _exiger("iw")
         _exiger("ip")
@@ -274,7 +301,11 @@ class RadioLinux(Radio):
         self._sh("ip", "link", "set", self.iface, "down", verifier=False)
         self._sh("iw", "dev", self.iface, "set", "type", "monitor")
         self._sh("ip", "link", "set", self.iface, "up")
-        time.sleep(0.5)
+        time.sleep(0.4)
+        type_actuel = self._type()
+        if type_actuel != "monitor":
+            raise actions.ActionErreur("Le pilote n'a pas basculé la carte en moniteur (type resté « "
+                                       + type_actuel + " »).")
         return self.iface
 
     def mode_normal(self):
@@ -365,7 +396,7 @@ def radio(iface=None):
 class SautCanaux(threading.Thread):
     """Saut de canal en tâche de fond : indispensable pour écouter sans rater d'AP."""
 
-    def __init__(self, carte, sejour=0.35, canaux=None):
+    def __init__(self, carte, sejour=0.25, canaux=None):
         super().__init__(daemon=True)
         self.carte = carte
         self.sejour = sejour

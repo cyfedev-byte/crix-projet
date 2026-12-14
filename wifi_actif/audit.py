@@ -1,9 +1,11 @@
 """
 Audit complet : écoute, analyse, rapport écrit.
 
-Quand le mode moniteur ne répond pas (pilote qui refuse, carte sans support), l'audit ne
-s'arrête pas : il bascule sur l'audit défensif netsh déjà présent dans Crix et le passe au
-même moteur de notation. C'est la fusion des deux sources, pas deux rapports concurrents.
+Quand le mode moniteur ne répond pas, l'audit ne s'arrête pas : il bascule sur l'audit
+défensif netsh déjà présent dans Crix et le passe au même moteur de notation.
+
+L'analyse est faite sur la LISTE entière, jamais AP par AP : sans ça, les règles qui
+comparent plusieurs réseaux (AP pirate, canal saturé) resteraient muettes.
 """
 
 import actions
@@ -42,7 +44,7 @@ def audit(iface=None, duree=45, cible=""):
             texte = ("Mode moniteur indisponible : " + raison + "\n\n" + texte)
         return texte, fait
 
-    analyses = [moteur.analyser([ap]) for ap in aps]
+    analyses = moteur.analyser_liste(aps)
     dossier = rapport.construire(aps, analyses, cible=cible)
     base = rapport.enregistrer(dossier)
     texte = ("Audit terminé sur " + str(len(aps)) + " réseaux. Note globale : "

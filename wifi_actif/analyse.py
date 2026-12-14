@@ -1,13 +1,11 @@
 """
 Moteur de risque : la configuration observée devient des constats chiffrés et corrigeables.
 
-FUSION ASSUMÉE : ce fichier reprend les règles d'analyze.py (WPS, PMF absent, AP pirate,
-canal saturé — impossibles à voir avec netsh) ET celles d'audit_wifi.py (ouvert, WEP, TKIP,
-SSID d'usine). Une seule échelle, un seul score, pour que les deux sources d'audit se
-comparent au lieu de se contredire.
+FUSION ASSUMÉE : règles d'analyze.py (WPS, PMF absent, AP pirate, canal saturé) et règles
+d'audit_wifi.py (ouvert, WEP, TKIP, SSID d'usine). Une seule échelle, un seul score.
 
-Pondération : une note basse est un réseau propre ; 100 est une passoire. Chaque constat
-porte TOUJOURS sa correction — un audit qui signale sans dire quoi faire ne sert à rien.
+POINT CRUCIAL : certaines règles dépendent de PLUSIEURS réseaux à la fois. Les appeler AP
+par AP les rend muettes. analyser_liste() analyse l'ensemble une fois, puis ventile.
 """
 
 SSID_USINE = ("linksys", "netgear", "dlink", "belkin", "tp-link", "tplink", "livebox-",
@@ -35,6 +33,18 @@ REGLES = {
     "CANAL_SATURE": ("FAIBLE", "Canal 2,4 GHz encombré : collisions, débit instable.",
                      "Bascule en 5 GHz, ou réduis la largeur de canal, ou choisis un canal libre."),
 }
+
+
+def niveau(note):
+    if note >= 70:
+        return "CRITIQUE"
+    if note >= 45:
+        return "ÉLEVÉ"
+    if note >= 20:
+        return "MOYEN"
+    if note:
+        return "FAIBLE"
+    return "BON"
 
 
 def analyser(aps):
@@ -81,28 +91,32 @@ def analyser(aps):
             ajouter("CANAL_SATURE", "*", "canal " + str(canal) + " : " + str(nombre) + " AP")
 
     note = min(sum(POIDS[c["gravite"]] for c in constats), 100)
-    if note >= 70:
-        niveau = "CRITIQUE"
-    elif note >= 45:
-        niveau = "ÉLEVÉ"
-    elif note >= 20:
-        niveau = "MOYEN"
-    elif note:
-        niveau = "FAIBLE"
-    else:
-        niveau = "BON"
-
     return {
         "note": note,
-        "niveau": niveau,
+        "niveau": niveau(note),
         "constats": sorted(constats, key=lambda c: -POIDS[c["gravite"]]),
         "compte": {g: sum(1 for c in constats if c["gravite"] == g) for g in POIDS},
         "nombre_ap": len(aps),
     }
 
 
+def analyser_liste(aps):
+    """Analyse GLOBALE puis ventilation par AP : indispensable aux règles multi-réseaux."""
+    global_ = analyser(aps)
+    par_bssid = {}
+    for constat in global_["constats"]:
+        par_bssid.setdefault(constat["bssid"], []).append(constat)
+    resultats = []
+    for ap in aps:
+        constats = par_bssid.get(ap.get("bssid"), [])
+        note = min(sum(POIDS[c["gravite"]] for c in constats), 100)
+        resultats.append({"note": note, "niveau": niveau(note), "constats": constats,
+                          "compte": {}, "nombre_ap": len(aps)})
+    return resultats
+
+
 def depuis_netsh(resultats_audit_wifi):
-    """Convertit les rapports d'audit_wifi.py en constats du même format, pour un rapport unique."""
+    """Convertit les rapports d'audit_wifi.py au même format, pour un rapport unique."""
     constats = []
     for resultat in resultats_audit_wifi:
         for constat in resultat.get("constats", []):
@@ -111,8 +125,7 @@ def depuis_netsh(resultats_audit_wifi):
                              "description": constat["titre"], "correction": constat["correction"],
                              "detail": "authentification " + str(resultat.get("authentification"))})
     note = min(sum(POIDS[c["gravite"]] for c in constats), 100)
-    niveau = "CRITIQUE" if note >= 70 else "ÉLEVÉ" if note >= 45 else "MOYEN" if note >= 20 else "FAIBLE" if note else "BON"
-    return {"note": note, "niveau": niveau,
+    return {"note": note, "niveau": niveau(note),
             "constats": sorted(constats, key=lambda c: -POIDS[c["gravite"]]),
             "compte": {g: sum(1 for c in constats if c["gravite"] == g) for g in POIDS},
             "nombre_ap": len(resultats_audit_wifi)}

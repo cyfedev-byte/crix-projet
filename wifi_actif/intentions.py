@@ -115,3 +115,10 @@ _INDIVISIBLES = globals().get("_INDIVISIBLES", set()) | {
     "wifi_actif_casser", "wifi_actif_deauth", "wifi_actif_beacon",
     "wifi_actif_jumeau", "wifi_actif_connecter", "wifi_actif_etat",
 }
+
+# Compétence Wi-Fi active : ces demandes ne doivent jamais être découpées.
+_INDIVISIBLES = globals().get("_INDIVISIBLES", set()) | {
+    "wifi_actif_scan", "wifi_actif_audit", "wifi_actif_capture",
+    "wifi_actif_casser", "wifi_actif_deauth", "wifi_actif_beacon",
+    "wifi_actif_jumeau", "wifi_actif_connecter", "wifi_actif_etat",
+}
