@@ -9,7 +9,6 @@ Réglages (reglages.json) : "image_modele", "image_etapes" (1 rapide, 4 soigné)
 """
 
 import os
-import re
 
 import cerveau
 import reglages

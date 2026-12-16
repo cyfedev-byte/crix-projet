@@ -1,26 +1,25 @@
 """
-Exécution : chaque intention active devient une réponse française et, quand c'est long, une
-tâche de fond.
-
-Deux règles non négociables :
-  - tout ce qui change l'état du réseau passe par ctx.confirmer() ;
-  - tout ce qui peut durer part en arrière-plan pour que Crix reste utilisable.
+Exécution : chaque intention devient une réponse française et, quand c'est long, une tâche
+de fond. Tout ce qui change l'état passe par ctx.confirmer().
 """
 
 import json
+from pathlib import Path
 
 import actions
+import fabrique
+import maquette
+import outils
+import pieces
 from . import analyse as moteur
 from . import audit, branchement, capture, cassage, emission, plateforme, rapport, scan
 
 
 def bssid_du_pcap(fichier):
-    """Les pcap sont nommés d'après le BSSID sans deux-points : on retrouve la MAC."""
     return fichier.stem[:12].lower() if len(fichier.stem) >= 12 else fichier.stem
 
 
 def ssid_du_bssid(bssid_hex):
-    """Retrouve le nom du réseau à partir de la MAC, dans les scans enregistrés."""
     cible = bssid_hex.lower()
     for fichier in plateforme.dossier_audits().glob("*.json"):
         try:
@@ -46,8 +45,76 @@ def _iface(intention):
     return intention.get("iface") or plateforme.interface_par_defaut()
 
 
+def _maquette_site(intention, ctx):
+    image = ctx.image_recente()
+    if not image:
+        return "Joins d'abord l'image de la maquette (trombone), puis redemande-moi le site.", False
+    if not ctx.confirmer("Je lis la maquette, j'en tire un plan fidèle (textes, couleurs, sections), "
+                         "puis je construis le site et je le vérifie. Tu es d'accord ?"):
+        return "D'accord, je ne construis rien.", False
+
+    def travail(c):
+        c.etat("creation")
+        try:
+            plan = maquette.lire(image)
+        except Exception as erreur:
+            return "Je n'ai pas pu lire la maquette : " + str(erreur)[:160], False
+        if not plan["sections"] and not plan["entites"]:
+            return "La maquette n'a livré aucune section exploitable. Essaie une image plus nette.", False
+        try:
+            apercu = outils.ecrire_fichier_sur("maquettes/apercu-" + (plan["nom"] and fabrique._slug(plan["nom"]) or "maquette") + ".html",
+                                               maquette.apercu_html(plan))
+        except (ValueError, OSError):
+            apercu = None
+        spec = fabrique.construire_spec(intention.get("demande", ""), nom=plan["nom"] or None, brief=plan)
+        racine = outils.DOSSIER_TRAVAIL.resolve()
+        dossier, compteur = "site-" + spec["slug"], 1
+        while (racine / dossier).exists():
+            dossier = "site-" + spec["slug"] + "-" + str(compteur)
+            compteur += 1
+        c.morceau_creation({"debut": True, "nom": dossier + "/index.php", "genre": "site"})
+        try:
+            ecrits, _ = fabrique.ecrire(racine / dossier, spec,
+                                        quand_fichier=lambda rel: c.morceau_creation({"fichier": dossier + "/" + rel}))
+            res = fabrique.verifier(racine / dossier)
+            archive = fabrique.zipper(racine / dossier, racine / (dossier + "-hebergement.zip")).name
+        except (OSError, ValueError) as erreur:
+            return "Je n'ai pas pu écrire le site : " + str(erreur), False
+        c.fichiers_changes()
+        texte = ("Site « " + spec["nom"] + " » construit depuis la maquette (" + str(len(ecrits)) + " fichiers).\n"
+                 + fabrique.rapport_verification(res) + "\nArchive : " + archive)
+        if apercu is not None:
+            texte += "\nAperçu de lecture de la maquette : " + apercu.name
+        texte += "\nDis « lance le site » pour l'essayer sur ce PC."
+        return texte, True
+
+    return _lancer_ou_executer(ctx, "Site depuis maquette", travail,
+                               "C'est parti : je lis la maquette et je construis le site en arrière-plan.")
+
+
+def _piece_base(ctx):
+    recent = ctx.fichier_recent()
+    if recent is None:
+        return "Joins d'abord le fichier (trombone), puis redis « prends ce fichier comme base ».", False
+    if not ctx.confirmer("Je copie « " + Path(recent).name + " » dans mon espace de travail comme base de "
+                         "travail, puis j'y applique ta demande. Ton fichier d'origine n'est pas touché. D'accord ?"):
+        return "D'accord, je ne copie rien.", False
+    try:
+        dossier, message = pieces.preparer(recent, ctx)
+    except actions.ActionErreur as erreur:
+        return str(erreur), False
+    ctx.ouvrir_fichier(dossier.relative_to(outils.DOSSIER_TRAVAIL.resolve()).as_posix())
+    return message + " Dis-moi maintenant ce que je dois changer.", True
+
+
 def executer(intention, ctx):
     genre = intention["type"]
+
+    if genre == "maquette_site":
+        return _maquette_site(intention, ctx)
+
+    if genre == "piece_base":
+        return _piece_base(ctx)
 
     if genre == "wifi_actif_etat":
         plateforme.oublier_cache()
@@ -56,22 +123,22 @@ def executer(intention, ctx):
     if genre == "wifi_actif_arreter":
         if emission.arreter_jumeau():
             return "Jumeau arrêté, hostapd et dnsmasq coupés.", True
-        return ("Aucun jumeau ne tourne. Les autres actions s'arrêtent d'elles-mêmes à la fin de leur étape."), False
+        return "Aucun jumeau ne tourne. Les autres actions s'arrêtent d'elles-mêmes.", False
 
     if genre == "wifi_actif_scan":
         manque = plateforme.pret(moniteur=True)
         if manque:
             return manque, False
         duree = intention.get("duree", 45)
-        if not ctx.confirmer("Je passe la carte Wi-Fi en mode moniteur pendant " + str(duree) + " secondes pour écouter "
-                             "les réseaux autour. Aucune trame n'est émise, mais ta connexion est coupée pendant l'écoute. D'accord ?"):
+        if not ctx.confirmer("Je passe la carte Wi-Fi en mode moniteur pendant " + str(duree) + " secondes pour "
+                             "écouter les réseaux autour. Aucune trame n'est émise, mais ta connexion est coupée "
+                             "pendant l'écoute. D'accord ?"):
             return "D'accord, je n'écoute pas.", False
 
         def travail(c):
             c.etat("reflexion")
             try:
-                iface = _iface(intention)
-                aps = scan.scan_avec_saut(iface, duree)
+                aps = scan.scan_avec_saut(_iface(intention), duree)
                 if not aps:
                     return "Je n'ai capté aucun réseau (trop loin, ou carte peu sensible).", False
                 scan.enregistrer(aps)
@@ -82,12 +149,12 @@ def executer(intention, ctx):
                 return str(erreur), False
 
         return _lancer_ou_executer(ctx, "Scan Wi-Fi actif", travail,
-                                   "C'est parti : j'écoute les réseaux pendant " + str(duree) + " s en arrière-plan.")
+                                   "C'est parti : j'écoute les réseaux pendant " + str(duree) + " s.")
 
     if genre == "wifi_actif_audit":
         duree = intention.get("duree", 45)
-        if not ctx.confirmer("Je fais un audit : écoute des réseaux pendant " + str(duree) + " secondes si le mode "
-                             "moniteur répond, sinon audit défensif des réseaux connus. Puis rapport écrit. D'accord ?"):
+        if not ctx.confirmer("Je fais un audit : écoute pendant " + str(duree) + " secondes si le mode moniteur "
+                             "répond, sinon audit défensif des réseaux connus. Puis rapport écrit. D'accord ?"):
             return "D'accord, je n'audite pas.", False
 
         def travail(c):
@@ -106,31 +173,28 @@ def executer(intention, ctx):
             return manque, False
         bssid = intention.get("bssid")
         if not bssid:
-            return ("Il me faut l'adresse du point d'accès (BSSID). Dis « scan actif » puis donne-la moi, "
-                    "par exemple : capture le handshake de aa:bb:cc:dd:ee:ff."), False
-        if not ctx.confirmer("Je capture le handshake de " + bssid + ". J'éteins ta connexion pendant la capture "
-                             "et j'envoie quelques trames de déconnexion pour forcer un client à se réauthentifier. D'accord ?"):
+            return ("Il me faut le BSSID. Dis « scan actif » puis : capture le handshake de aa:bb:cc:dd:ee:ff."), False
+        if not ctx.confirmer("Je capture le handshake de " + bssid + ". Ta connexion est coupée pendant la "
+                             "capture et j'envoie quelques déconnexions pour forcer une réauthentification. D'accord ?"):
             return "D'accord, je ne capture pas.", False
 
         def travail(c):
             c.etat("reflexion")
             try:
                 etat = capture.capturer_complet(_iface(intention), bssid,
-                                                client=intention.get("client"),
-                                                delai=intention.get("duree", 90))
+                                                client=intention.get("client"), delai=intention.get("duree", 90))
             except actions.ActionErreur as erreur:
                 return str(erreur), False
             if not etat["valide"]:
-                return ("Capture terminée mais handshake incomplet (M1=" + str(bool(etat["m1"]))
-                        + ", M2=" + str(bool(etat["m2"])) + "). Réessaie plus près, ou avec un client actif."), False
+                return ("Handshake incomplet (M1=" + str(bool(etat["m1"])) + ", M2=" + str(bool(etat["m2"]))
+                        + "). Réessaie plus près, ou avec un client actif."), False
             texte = "Handshake capturé : " + etat["pcap"]
             if etat["pmkid"]:
                 texte += "\nPMKID relevé en prime : " + etat["pmkid"]
-            texte += "\nDis « casse " + etat["pcap"] + " » pour tenter le mot de passe."
-            return texte, True
+            return texte + "\nDis « casse " + etat["pcap"] + " ».", True
 
         return _lancer_ou_executer(ctx, "Capture de handshake", travail,
-                                   "C'est parti : capture en arrière-plan, ça peut prendre une minute et demie.")
+                                   "C'est parti : capture en arrière-plan, une minute et demie maximum.")
 
     if genre == "wifi_actif_casser":
         manque = plateforme.pret(cassage=True)
@@ -145,8 +209,8 @@ def executer(intention, ctx):
         chemin = plateforme.dossier_audits() / fichier
         if not chemin.is_file():
             return "Je ne trouve pas « " + fichier + " » dans mon dossier d'audits.", False
-        if not ctx.confirmer("Je lance hashcat sur « " + fichier + " ». C'est du calcul pur, hors ligne : "
-                             "ça peut durer longtemps et chauffer. D'accord ?"):
+        if not ctx.confirmer("Je lance hashcat sur « " + fichier + " ». Calcul pur, hors ligne : ça peut durer "
+                             "longtemps et chauffer. D'accord ?"):
             return "D'accord, je ne casse pas.", False
 
         def travail(c):
@@ -161,12 +225,11 @@ def executer(intention, ctx):
             if mot:
                 nom = ssid_du_bssid(bssid_du_pcap(hash_))
                 branchement.retenir(nom or bssid_du_pcap(hash_), mot)
-                suite = ("\nDis « connecte-toi à " + nom + " avec le mot de passe trouvé » pour que je m'y connecte."
-                         if nom else
-                         "\nDis « connecte-toi à <nom du réseau> avec le mot de passe trouvé » pour que je m'y connecte.")
+                suite = ("\nDis « connecte-toi à " + nom + " avec le mot de passe trouvé »."
+                         if nom else "\nDis « connecte-toi à <nom du réseau> avec le mot de passe trouvé ».")
                 return "Mot de passe trouvé : " + mot + suite, True
-            return ("Rien trouvé avec cette tentative.\nCommande : " + resultat["commande"]
-                    + "\nEssaie un dictionnaire plus large, ou un masque adapté (?d pour un chiffre, ?l pour une minuscule)."), False
+            return ("Rien trouvé.\nCommande : " + resultat["commande"]
+                    + "\nEssaie un dictionnaire plus large, ou un masque (?d chiffre, ?l minuscule)."), False
 
         return _lancer_ou_executer(ctx, "Cassage Wi-Fi", travail,
                                    "C'est parti : cassage en arrière-plan. Tu peux continuer à me parler.")
@@ -174,10 +237,10 @@ def executer(intention, ctx):
     if genre == "wifi_actif_connecter":
         info = branchement.dernier()
         if not info:
-            return "Je n'ai encore cassé aucun réseau. Lance une capture puis « casse le handshake ».", False
+            return "Je n'ai encore cassé aucun réseau.", False
         ssid = intention.get("ssid") or info["ssid"]
         if not ssid or len(ssid) > 32:
-            return ("Quel réseau ? Dis par exemple « connecte-toi à MaBox avec le mot de passe trouvé »."), False
+            return "Quel réseau ? Dis « connecte-toi à MaBox avec le mot de passe trouvé ».", False
         if not ctx.confirmer("Je crée un profil Windows pour « " + ssid + " » avec le mot de passe trouvé ("
                              + info["mot_de_passe"] + ") et je m'y connecte. D'accord ?"):
             return "D'accord, je ne touche pas au réseau.", False
@@ -192,9 +255,8 @@ def executer(intention, ctx):
             return manque, False
         bssid = intention.get("bssid")
         if not bssid:
-            return "Quel réseau viser ? Donne le BSSID (visible dans un scan).", False
-        if not ctx.confirmer("J'envoie une rafale de déconnexions sur " + bssid + " : tous ses clients seront éjectés "
-                             "et se reconnecteront seuls. D'accord ?"):
+            return "Quel réseau viser ? Donne le BSSID.", False
+        if not ctx.confirmer("J'envoie une rafale de déconnexions sur " + bssid + ". D'accord ?"):
             return "D'accord, pas de déauth.", False
         try:
             carte = plateforme.radio(_iface(intention))
@@ -230,19 +292,16 @@ def executer(intention, ctx):
         if manque:
             return manque, False
         if not intention.get("ssid"):
-            return ("Quel nom de réseau imiter ? Dis par exemple : « monte un jumeau sur MaBox » "
-                    "(puis « arrête le jumeau »)."), False
+            return "Quel nom de réseau imiter ? « monte un jumeau sur MaBox ».", False
         amont = plateforme.interface_amont()
-        if not ctx.confirmer("Je monte un point d'accès jumeau nommé « " + intention["ssid"] + " » sur le canal "
-                             + str(intention["canal"]) + ", avec DHCP et NAT vers " + str(amont or "internet")
-                             + ". Les clients qui s'y connectent passeront par ce PC. D'accord ?"):
+        if not ctx.confirmer("Je monte un AP jumeau « " + intention["ssid"] + " » canal " + str(intention["canal"])
+                             + ", avec DHCP et NAT vers " + str(amont or "internet") + ". D'accord ?"):
             return "D'accord, pas de jumeau.", False
         try:
             processus, dossier = emission.jumeau(_iface(intention), intention["ssid"], intention["canal"], amont)
         except actions.ActionErreur as erreur:
             return str(erreur), False
-        return ("Jumeau « " + intention["ssid"] + " » actif (PID " + str(processus.pid) + "), configs dans "
-                + dossier.name + ". Les clients obtiendront une adresse en 10.66.0.x. "
-                "Dis « arrête le jumeau » pour couper."), True
+        return ("Jumeau actif (PID " + str(processus.pid) + "), configs dans " + dossier.name
+                + ". Dis « arrête le jumeau » pour couper."), True
 
     return None

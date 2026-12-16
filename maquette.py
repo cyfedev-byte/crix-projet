@@ -1,12 +1,10 @@
 """
-Lecture d'une maquette (image) et d'un cahier des charges, pour construire CE QUI EST DEMANDÉ.
+Lecture d'une maquette (image) : elle n'est plus seulement décrite, elle devient une
+spécification que fabrique.py sait construire.
 
-Une image jointe n'est plus seulement « décrite » : le modèle de vision la relit avec une
-consigne stricte et rend un JSON (couleurs hexadécimales, sections, textes, entités). Ce JSON
-alimente fabrique.construire_spec(), qui produit un vrai site — pas une paraphrase.
-
-Tout ce qui sort du modèle est validé ici : une couleur mal formée, un champ vide ou une
-section inconnue sont écartés, jamais propagés dans le site.
+Le modèle de vision relit l'image avec une consigne stricte et rend un JSON (couleurs
+hexadécimales, sections, textes, entités). Tout est ensuite validé ici : une couleur mal
+formée, un champ vide ou une section inconnue sont écartés, jamais propagés dans le site.
 """
 
 import json
@@ -76,9 +74,10 @@ def valider(data):
             champs.append({"nom": nom, "type": type_ if type_ in TYPES else "texte",
                            "label": _texte(champ.get("label") or nom, 40), "requis": not champs})
         if table and champs:
-            entites.append({"table": table, "libelle": _texte(brute.get("libelle") or table, 40).capitalize(),
-                            "singulier": _texte(brute.get("libelle") or table, 40).lower(),
-                            "icone": "📦", "titre": next(c["nom"] for c in champs if c["type"] == "texte"),
+            libelle = _texte(brute.get("libelle") or table, 40)
+            entites.append({"table": table, "libelle": libelle.capitalize(),
+                            "singulier": libelle.lower(), "icone": "📦",
+                            "titre": next(c["nom"] for c in champs if c["type"] == "texte"),
                             "image": next((c["nom"] for c in champs if c["type"] == "image"), None),
                             "prix": next((c["nom"] for c in champs if c["type"] == "nombre"), None),
                             "resume": next((c["nom"] for c in champs if c["type"] == "long"), None),
@@ -110,12 +109,12 @@ def brief(maquette, demande=""):
 
 
 def apercu_html(maquette):
-    """Page statique fidèle à la maquette : sert de référence visuelle avant construction."""
-    cartes = ""
+    """Page statique fidèle à la maquette : référence visuelle avant construction."""
+    blocs = ""
     for section in maquette["sections"]:
         items = "".join("<li>" + i + "</li>" for i in section["items"])
-        cartes += ("<section><h2>" + section["titre"] + "</h2><p>" + section["texte"] + "</p>"
-                   + ("<ul>" + items + "</ul>" if items else "") + "</section>")
+        blocs += ("<section><h2>" + section["titre"] + "</h2><p>" + section["texte"] + "</p>"
+                  + ("<ul>" + items + "</ul>" if items else "") + "</section>")
     return ("<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             "<title>Maquette — " + (maquette["nom"] or "aperçu") + "</title>"
@@ -126,4 +125,4 @@ def apercu_html(maquette):
             "section{border-top:1px solid #e5e7eb;padding:1.5rem 0}h1,h2{margin:.2rem 0}</style></head>"
             "<body><header><h1>" + (maquette["nom"] or "Aperçu") + "</h1><p>"
             + (maquette["slogan"] or "") + "</p></header><main><p>"
-            + (maquette["accroche"] or "") + "</p>" + cartes + "</main></body></html>")
+            + (maquette["accroche"] or "") + "</p>" + blocs + "</main></body></html>")

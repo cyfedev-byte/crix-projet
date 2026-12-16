@@ -223,7 +223,7 @@ def _identifiant(texte):
 
 
 def construire_spec(demande, nom=None, brief=None):
-    """`brief` (dict venant de maquette.valider) impose nom, couleurs, textes et entités."""
+    """`brief` (dict validé par maquette.valider) impose nom, couleurs, textes et entités."""
     original = str(demande)
     n = _n(original + " " + (brief or {}).get("slogan", "") + " " + " ".join(
         s.get("titre", "") for s in (brief or {}).get("sections", [])))
@@ -400,6 +400,16 @@ def _carte(e):
         s += "  <div class=\"price\"><?= number_format((float)$r['%s'], 0, ',', ' ') ?> <?= e(APP_CURRENCY) ?></div>\n" % prix
     return s + "</a>"
 
+def _sections(spec):
+    """Sections libres issues d'une maquette, rendues telles quelles (texte échappé)."""
+    blocs = []
+    for section in spec.get("sections", []):
+        items = "".join("<li>%s</li>" % _html(i) for i in section.get("items", []))
+        blocs.append("<section class=\"section\"><div class=\"container\" style=\"max-width:760px\">"
+                     "<h2>%s</h2><p class=\"muted\">%s</p>%s</div></section>"
+                     % (_html(section["titre"]), _html(section.get("texte", "")),
+                        ("<ul>" + items + "</ul>") if items else ""))
+    return "\n".join(blocs)
 
 def _index(spec):
     pub = _publiques(spec)
@@ -440,12 +450,12 @@ require __DIR__ . '/includes/header.php';
 </div></div></section>
 %s
 %s
-<section class="section"><div class="container"><div class="cta-band reveal">
+<section class=\"section\"><div class=\"container\"><div class=\"cta-band reveal\">
   <h2>Prêt à commencer ?</h2><p class="muted">Crée ton compte gratuitement ou écris-nous.</p>
   <a class="btn btn-primary" href="<?= e(url('register.php')) ?>">Créer un compte</a>
 </div></div></section>
 <?php require __DIR__ . '/includes/footer.php'; ?>
-""" % (_html(spec["icone"]), _html(spec["slogan"]), _html(spec["accroche"]), bouton, atouts, recents, stats)
+""" % (_html(spec["icone"]), _html(spec["slogan"]), _html(spec["accroche"]), bouton, atouts, recents, stats, _sections(spec))
 
 
 def _entite_publique(spec, e):
@@ -658,6 +668,12 @@ def fichiers(spec):
     f["database/.htaccess"] = G.HTACCESS_INTERDIT
     f["data/.htaccess"] = G.HTACCESS_INTERDIT
     f["robots.txt"] = G.ROBOTS
+    f["sitemap.xml"] = ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                        "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+                        + "".join("  <url><loc>/%s</loc></url>\n" % p for p in
+                                  ["index.php", "contact.php", "a-propos.php"]
+                                  + [e["table"] + ".php" for e in _publiques(spec)])
+                        + "</urlset>\n")
     f[".gitignore"] = "includes/config.local.php\ndata/*.sqlite\n"
     f["README.md"] = _readme(spec)
     f["LANCER_LE_SITE.bat"] = BAT % spec["nom"].replace("%", "")
